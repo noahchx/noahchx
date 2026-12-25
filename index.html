@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>강철독수리 대모험</title>
+<meta name="claude:search" content="강철독수리 대모험은 컴퓨터와 휴대폰에서 하는 3D 점프 액션 게임이다. 배에서 포를 쏘다 독수리에게 붙잡혀 마을에 떨어진 뒤, 점프맵 기록에 따라 사자, 하이에나, 멧돼지, 족제비 팻을 얻고 숲, 얼음, 화산을 지나 강철독수리와 싸운다. 3D platformer, action adventure game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14213a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314213a'/%3E%3Cpath d='M6 14c2-8 16-9 18 0l5 3-6 2c-3 7-13 7-16 1z' fill='%23dfe9f2'/%3E%3Cpath d='M23 14l7 3-7 3z' fill='%23f5a81c'/%3E%3Ccircle cx='19' cy='13' r='2' fill='%23e2432f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="title">
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div id="tl"><div id="hearts"></div>
+    <div id="nums"><span><i class="coin"></i><b id="coinN">0</b></span><span><svg viewBox="0 0 20 24"><path d="M3 23C3 12 6 4 17 1c1 9-3 16-11 18z" fill="#dfe9f2" stroke="#14213a" stroke-width="1.6"/><path d="M3 23 14 6" stroke="#6d8198" stroke-width="1.6"/></svg><b id="featN">0/3</b></span><span id="petN"></span></div></div>
+  <button id="bMenu" aria-label="메뉴"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+  <div id="goal"></div>
+  <div id="timer"><b id="time">0.0</b><span id="rank"></span></div>
+  <div id="boss"><b id="bossN"></b><div><i id="bossF"></i></div></div>
+  <div id="use"></div>
+  <button id="bSkill"><i id="skillF"></i><span id="skillT"></span></button>
+  <button id="bAtk"><span id="atkT">공격</span></button>
+  <button id="bJump"><span>점프</span></button>
+</div>
+<div id="stick"><i id="knob"></i></div>
+<div id="big"><b id="big1"></b><span id="big2"></span></div>
+<div id="say" role="status"></div>
+<div id="aimHelp"><span class="pc">WASD나 마우스로 겨누고 스페이스나 클릭으로 발사!</span><span class="mo">왼쪽을 문질러 겨누고 점프나 공격 버튼으로 발사!</span></div>
+
+<section id="title" class="screen">
+  <h1><span>강철독수리</span><span>대모험</span></h1>
+  <div><button id="tNew" class="go">모험 시작</button><p id="tHow"></p></div>
+</section>
+
+<section id="get" class="panel"><div>
+  <p class="rk"><b id="gRank"></b><span id="gTime"></span></p><h2 id="gName"></h2>
+  <p class="pc2"><b class="g" id="gGood"></b><b class="b" id="gBad"></b></p><p id="gSkill"></p>
+  <button id="gGo" class="go">마을로 가기</button><button id="gRetry">다시 도전하기</button></div></section>
+
+<section id="menu" class="panel"><div>
+  <h2>내 팻</h2><div id="pets"></div><p id="mBest"></p>
+  <button id="mClose" class="go">계속하기</button>
+  <div class="row"><button id="mVillage">마을로</button><button id="mSound"></button><button id="mFull">전체 화면</button><button id="mReset"></button></div></div></section>
+
+<section id="shop" class="panel"><div><h2>상점</h2><p><i class="coin"></i> <b id="shopC">0</b></p><div id="items"></div><button id="sClose" class="go">나가기</button></div></section>
+
+<section id="end" class="panel"><div><h2>축하해요! 모험을 끝까지 해냈어요</h2><p>하늘의 약탈자였던 강철독수리가 이제 내 팻이 되었어요. 마을로 돌아가 등에 타고 하늘을 날아 보세요!</p><button id="eGo" class="go">강철독수리와 돌아가기</button></div></section>
+
+<div id="fade"></div>
+<script src="lib/three.min.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/art.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
