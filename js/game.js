@@ -4,7 +4,7 @@ const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in windo
 document.body.classList.toggle('touch', TOUCH);
 
 // ---------- 저장 ----------
-const KEY = 'steel-eagle-v1';
+const KEY = 'steel-eagle-v1', VERSION = 4;
 const fresh = () => ({ pets: [], pet: null, coins: 0, up: { heart: 0, sword: 0, boots: 0 }, feathers: {}, eagle: false, best: null, started: false, sound: true });
 let SV = fresh();
 try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) SV = { ...fresh(), ...d, up: { ...fresh().up, ...d.up } }; } catch (e) {}
@@ -133,23 +133,50 @@ addEventListener('blur', clearInput);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInput(); save(); Sound.suspend(); } else Sound.resume(); });
 function pressJump() { inp.jump = true; if (mode === 'play') P.buf = 0.14; else if (mode === 'cannon') fireCannon(); }
 function pressAttack() { if (mode === 'cannon') return fireCannon(); if (mode !== 'play') return; if (near) return near.go(); if (P.atkCd <= 0) { P.atk = 1; P.atkCd = PLAYER.attackDelay; P.swung = false; Sound.play('swing'); } }
+// 마우스: 누르면 공격, 끌면 둘러보기
+const look = (dx, dy, lo, hi) => { lastDrag = now; if (mode === 'cannon') { aim.yaw = clamp(aim.yaw - dx * 0.6, -0.95, 0.95); aim.pitch = clamp(aim.pitch - dy * 0.5, 0, 0.75); } else { cam.yaw -= dx; cam.pitch = clamp(cam.pitch + dy, lo, hi); } };
 canvas.addEventListener('pointerdown', e => {
-  Sound.start(); if (mode !== 'play' && mode !== 'cannon') return;
+  if (e.pointerType === 'touch') return; Sound.start(); if (mode !== 'play' && mode !== 'cannon') return;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-  if (e.pointerType === 'mouse') { camDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }; if (e.button === 0) pressAttack(); }
-  else if (e.clientX < innerWidth * 0.45) { // 새로 댄 손가락이 항상 조이스틱을 맡아요 (예전 손가락에 묶이지 않게)
-    stick = { id: e.pointerId, x: e.clientX, y: e.clientY, down: clamp(innerHeight - e.clientY - 14, 16, 52) }; $('knob').style.transform = ''; const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; s.classList.add('on'); }
-  else camDrag = { touch: true, lock: 0, id: e.pointerId, x: e.clientX, y: e.clientY };
+  camDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }; if (e.button === 0) pressAttack();
 });
-canvas.addEventListener('pointermove', e => {
-  if (stick?.id === e.pointerId) { let dx = e.clientX - stick.x, dy = e.clientY - stick.y; const d = Math.hypot(dx, dy), m = 52; if (d > m) { dx *= m / d; dy *= m / d; } $('knob').style.transform = `translate(${dx}px,${dy}px)`; stick.dx = dx / m; stick.dy = dy > 0 ? Math.min(1, dy / stick.down) : dy / m; }
-  else if (camDrag?.id === e.pointerId) { const m = e.pointerType === 'mouse', k = m ? 0.0052 : 0.0075, dx = (e.clientX - camDrag.x) * k; let dy = (e.clientY - camDrag.y) * k; if (!m) { camDrag.lock += Math.abs(e.clientY - camDrag.y); dy = camDrag.lock < 16 && mode === 'play' ? 0 : dy * 0.6; } camDrag.x = e.clientX; camDrag.y = e.clientY; lastDrag = now; if (mode === 'cannon') { aim.yaw = clamp(aim.yaw - dx * 0.6, -0.95, 0.95); aim.pitch = clamp(aim.pitch - dy * 0.5, 0, 0.75); } else { cam.yaw -= dx; cam.pitch = clamp(cam.pitch + dy, m ? -0.15 : 0, m ? 1.25 : 0.95); } }
-});
-const up = e => { if (stick?.id === e.pointerId) { stick = null; $('stick').classList.remove('on'); $('knob').style.transform = ''; } if (camDrag?.id === e.pointerId) camDrag = null; };
-canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('lostpointercapture', up);
-// 화면에서 손가락이 모두 떨어지면 무조건 멈춰요 (알림이나 제스처로 손 뗀 신호를 놓쳐도 안전하게)
-for (const t of ['touchend', 'touchcancel']) addEventListener(t, e => { if (![...e.touches].some(q => q.target.closest?.('#bJump'))) inp.jump = keys.Space || false; if (!e.touches.length) { clearInput(); document.querySelectorAll('.dn').forEach(b => b.classList.remove('dn')); } }, { passive: true }); canvas.addEventListener('contextmenu', e => e.preventDefault());
-const btn = (id, dn, u) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('dn'); try { b.setPointerCapture(e.pointerId); } catch (_) {} dn(); }); const f = () => { b.classList.remove('dn'); u && u(); }; b.addEventListener('pointerup', f); b.addEventListener('pointercancel', f); b.addEventListener('contextmenu', e => e.preventDefault()); };
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'touch' || camDrag?.id !== e.pointerId) return; const dx = (e.clientX - camDrag.x) * 0.0052, dy = (e.clientY - camDrag.y) * 0.0052; camDrag.x = e.clientX; camDrag.y = e.clientY; look(dx, dy, -0.15, 1.25); });
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => { if (e.pointerType !== 'touch') camDrag = null; });
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// 터치: 지금 화면에 "정말로 닿아 있는" 손가락 목록만 믿어요
+const STICK = 52;
+const dropStick = () => { stick = null; $('stick').classList.remove('on'); $('knob').style.transform = ''; };
+function syncTouches(e) { // 목록에 없는 손가락이 조종하고 있으면 바로 놓아요
+  const all = [...e.touches], has = id => all.some(q => q.identifier === id);
+  if (stick && !has(stick.id)) dropStick(); if (camDrag?.touch && !has(camDrag.id)) camDrag = null;
+  if (!all.some(q => q.target.closest?.('#bJump'))) inp.jump = keys.Space || false;
+  if (!all.length) document.querySelectorAll('.dn').forEach(b => b.classList.remove('dn'));
+}
+for (const t of ['touchstart', 'touchend', 'touchcancel']) addEventListener(t, syncTouches, { passive: true, capture: true });
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault(); if (mode !== 'play' && mode !== 'cannon') return;
+  for (const q of e.changedTouches) {
+    if (q.clientX < innerWidth * 0.45) { stick = { id: q.identifier, x: q.clientX, y: q.clientY, dx: 0, dy: 0 }; drawStick(); }
+    else camDrag = { touch: true, id: q.identifier, x: q.clientX, y: q.clientY, lock: 0 };
+  }
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const q of e.changedTouches) {
+    if (stick?.id === q.identifier) {
+      // 엄지가 원 밖으로 나가면 원이 따라와요. 그래서 살짝만 되돌려도 방향이 바로 바뀌어요
+      let dx = q.clientX - stick.x, dy = q.clientY - stick.y; const d = Math.hypot(dx, dy);
+      if (d > STICK) { stick.x += dx * (1 - STICK / d); stick.y += dy * (1 - STICK / d); dx *= STICK / d; dy *= STICK / d; }
+      const room = clamp(innerHeight - 14 - stick.y, 16, STICK); stick.dx = dx / STICK; stick.dy = dy > 0 ? Math.min(1, dy / room) : dy / STICK; drawStick();
+    } else if (camDrag?.touch && camDrag.id === q.identifier) {
+      const dx = (q.clientX - camDrag.x) * 0.0075, my = q.clientY - camDrag.y; camDrag.x = q.clientX; camDrag.y = q.clientY; camDrag.lock += Math.abs(my);
+      look(dx, camDrag.lock < 16 && mode === 'play' ? 0 : my * 0.0045, 0, 0.95);
+    }
+  }
+}, { passive: false });
+function drawStick() { const s = $('stick'); s.style.left = stick.x + 'px'; s.style.top = stick.y + 'px'; s.classList.add('on'); $('knob').style.transform = `translate(${stick.dx * STICK}px,${stick.dy * STICK}px)`; }
+const btn = (id, dn, u) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('dn'); try { b.setPointerCapture(e.pointerId); } catch (_) {} dn(); }); const f = () => { b.classList.remove('dn'); u && u(); }; b.addEventListener('pointerup', f); b.addEventListener('pointercancel', f); b.addEventListener('contextmenu', e => e.preventDefault()); b.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); };
 btn('bJump', pressJump, () => { inp.jump = false; }); btn('bAtk', pressAttack); btn('bSkill', useSkill); btn('bRide', toggleRide);
 document.addEventListener('touchmove', e => { if (!e.target.closest?.('.panel')) e.preventDefault(); }, { passive: false });
 function readMove() {
@@ -436,7 +463,7 @@ function close() { if (panel) $(panel).classList.remove('on'); panel = null; doc
 const STAT = d => `<b class="g">${d.good}</b><b class="b">${d.bad}</b>`;
 function drawMenu() {
   $('pets').innerHTML = Object.keys(PETS).filter(k => k !== 'eagle' || SV.eagle).map(k => { const h = SV.pets.includes(k), d = PETS[k]; return `<button data-pet="${k}" ${h ? '' : 'disabled'} class="${SV.pet === k ? 'sel' : ''}"><i>${d.rank}</i><span>${h ? d.name : '???'}</span>${h ? STAT(d) + `<em>${d.skill}: ${d.info}</em>` : `<em>첫 점프맵에서 ${d.rank} 등급을 받으면 만나요</em>`}</button>`; }).join('');
-  $('mSound').textContent = SV.sound ? '소리 끄기' : '소리 켜기'; $('mVillage').disabled = !SV.started || W.id === 'village' || W.id === 'sea'; $('mReset').textContent = '처음부터 다시'; $('mBest').textContent = SV.best ? `첫 점프맵 최고 기록 ${SV.best.toFixed(1)}초` : '';
+  $('mSound').textContent = SV.sound ? '소리 끄기' : '소리 켜기'; $('mVillage').disabled = !SV.started || W.id === 'village' || W.id === 'sea'; $('mReset').textContent = '처음부터 다시'; $('mBest').textContent = SV.best ? `첫 점프맵 최고 기록 ${SV.best.toFixed(1)}초 · 버전 ${VERSION}` : `버전 ${VERSION}`;
 }
 function toggleMenu() { if (panel === 'menu') { close(); mode = prevMode; return; } if (panel === 'shop') return closeShop(); if (panel || busy || (mode !== 'play' && mode !== 'cannon')) return; prevMode = mode; mode = 'menu'; drawMenu(); open('menu'); }
 $('bMenu').onclick = toggleMenu; $('mClose').onclick = toggleMenu;
