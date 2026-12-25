@@ -149,7 +149,7 @@ function makeBeast(o) {
     ]));
   });
   const tail = pivot(body, 0, R * 0.4, L / 2 + R * 0.8, build(o.tail));
-  return { group: g, body, head, legs, tail, h: o.h };
+  return { group: g, body, head, legs, tail, h: o.h, r: R };
 }
 const PET_MAKERS = {
   lion: () => makeBeast({

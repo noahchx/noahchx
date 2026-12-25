@@ -16,7 +16,7 @@ body:not([data-mode=play]):not([data-mode=cannon]) #hud{display:none}
 #hearts .off{fill:#33415f}
 #nums{display:flex;gap:14px;margin-top:6px;font-size:20px;align-items:center}
 #nums b{font-weight:400;margin-left:5px}#nums svg{width:17px;vertical-align:-4px}
-[data-mode=cannon] #tl,[data-mode=cannon] #goal,[data-mode=cannon] #bSkill{display:none}
+[data-mode=cannon] #tl,[data-mode=cannon] #goal,[data-mode=cannon] #bSkill,[data-mode=cannon] #bRide{display:none!important}
 #bMenu{position:absolute;top:calc(12px + var(--t));right:calc(14px + var(--r));width:50px;height:50px;border-radius:14px;border:3px solid var(--navy);background:var(--sail);color:var(--navy);padding:8px}
 #goal{position:absolute;top:calc(14px + var(--t));left:50%;transform:translateX(-50%);max-width:38vw;text-align:center;font-size:18px}
 #goal:not(:empty){background:rgba(20,33,58,.72);padding:6px 16px;border-radius:12px;text-shadow:none}
@@ -25,13 +25,14 @@ body:not([data-mode=play]):not([data-mode=cannon]) #hud{display:none}
 #boss{position:absolute;top:calc(66px + var(--t));left:50%;transform:translateX(-50%);width:min(520px,66vw);text-align:center;display:none;font-size:20px}#boss.on{display:block}#boss b{font-weight:400}
 #boss div{height:18px;border:3px solid var(--navy);border-radius:10px;background:#33415f;overflow:hidden}#bossF{display:block;height:100%;background:var(--red);transform-origin:left;transition:transform .15s}
 #use{position:absolute;bottom:20%;left:50%;transform:translateX(-50%);background:var(--gold);color:var(--navy);text-shadow:none;padding:8px 18px;border-radius:12px;border:3px solid var(--navy);display:none}#use.on{display:block}
-#bJump,#bAtk,#bSkill{position:absolute;border-radius:50%;border:4px solid var(--navy);color:var(--navy);display:grid;place-items:center;padding:0;overflow:hidden;touch-action:none;text-shadow:none;line-height:1.1}
+#bJump,#bAtk,#bSkill,#bRide{position:absolute;border-radius:50%;border:4px solid var(--navy);color:var(--navy);display:grid;place-items:center;padding:0;overflow:hidden;touch-action:none;text-shadow:none;line-height:1.1}
 #bJump{right:calc(20px + var(--r));bottom:calc(22px + var(--b));width:104px;height:104px;background:var(--gold);font-size:25px}
 #bAtk{right:calc(134px + var(--r));bottom:calc(26px + var(--b));width:80px;height:80px;background:var(--sail);font-size:20px}
 #bSkill{right:calc(36px + var(--r));bottom:calc(138px + var(--b));width:76px;height:76px;background:#7fd3f5;font-size:16px}
+#bRide{right:calc(126px + var(--r));bottom:calc(120px + var(--b));width:72px;height:72px;background:#a9e08a;font-size:18px}
 #bSkill span{position:relative;padding:0 8px}#skillF{position:absolute;inset:0;background:rgba(20,33,58,.55);transform-origin:top;transform:scaleY(0)}
 #bAtk.hot{background:var(--red);color:#fff}.dn{filter:brightness(.82)}
-body:not(.touch) #bJump,body:not(.touch) #bAtk{display:none}body:not(.touch) #bSkill{bottom:calc(20px + var(--b));right:calc(20px + var(--r))}
+body:not(.touch) #bJump,body:not(.touch) #bAtk{display:none}body:not(.touch) #bSkill{bottom:calc(20px + var(--b));right:calc(20px + var(--r))}body:not(.touch) #bRide{bottom:calc(22px + var(--b));right:calc(108px + var(--r))}
 #stick{position:fixed;width:124px;height:124px;margin:-62px;border-radius:50%;background:rgba(255,255,255,.24);border:4px solid rgba(20,33,58,.5);display:none;place-items:center;pointer-events:none}#stick.on{display:grid}
 #knob{width:56px;height:56px;border-radius:50%;background:var(--sail);border:4px solid var(--navy)}
 

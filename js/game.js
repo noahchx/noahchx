@@ -49,7 +49,7 @@ function updRings(dt) { for (let i = rings.length - 1; i >= 0; i--) { const q = 
 function warnDisc(r) { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.CircleGeometry(r, 36), new THREE.MeshBasicMaterial({ color: '#ff2a1a', transparent: true, opacity: 0.32, depthWrite: false })), e = new THREE.Mesh(new THREE.RingGeometry(r * 0.9, r, 36), new THREE.MeshBasicMaterial({ color: '#ff4a2a', transparent: true, opacity: 0.95, depthWrite: false })); g.add(m, e); g.rotation.x = -Math.PI / 2; g.fill = m; W.g.add(g); return g; }
 
 // ---------- 주인공 ----------
-const P = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, face: Math.PI, ground: null, coyote: 0, buf: 0, jumps: 0, hp: 5, inv: 0, atk: 0, atkCd: 0, skill: 0, shield: 0, dash: 0, fast: 0, ride: false, t: 0, run: 0, check: V3(), held: false, squash: 0, spin: 0 };
+const P = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, face: Math.PI, ground: null, coyote: 0, buf: 0, jumps: 0, hp: 5, inv: 0, atk: 0, atkCd: 0, skill: 0, shield: 0, dash: 0, fast: 0, ride: false, mount: false, seat: 0, t: 0, run: 0, check: V3(), held: false, squash: 0, spin: 0 };
 const hero = makeHero(); scene.add(hero.group);
 const slash = new THREE.Mesh(new THREE.RingGeometry(1.0, 2.15, 28, 1, -0.2, 2.6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })); slash.rotation.order = 'YXZ'; scene.add(slash);
 const blob = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ color: '#10131f', transparent: true, opacity: 0.45, depthWrite: false })); blob.rotation.x = -Math.PI / 2; scene.add(blob);
@@ -62,7 +62,7 @@ const atkPow = () => (PLAYER.attack + SV.up.sword) * petDef().attack;
 let pet = null;
 function setPet(id) {
   if (pet) { scene.remove(pet.g); pet.g.traverse(o => o.geometry?.dispose()); }
-  pet = null; SV.pet = id; P.ride = false; if (!id) return;
+  pet = null; SV.pet = id; P.ride = false; if (!id || id === 'eagle') P.mount = false; if (!id) return;
   const m = id === 'eagle' ? makeEagle() : PET_MAKERS[id](), g = new THREE.Group(); g.add(m.group); if (id === 'eagle') m.group.scale.setScalar(0.3);
   scene.add(g); pet = { id, m, g, x: P.x + 1, y: P.y, z: P.z + 1, vy: 0, face: 0, cd: 1, bite: 0, foe: null, run: 0, combo: 0 };
   P.hp = Math.min(P.hp, maxHp()); hud(); save();
@@ -74,6 +74,13 @@ function updPet(dt) {
   if (!pet) return; const d = PETS[pet.id];
   pet.cd -= dt; pet.bite = Math.max(0, pet.bite - dt * 4);
   if (P.ride) { pet.x = P.x; pet.y = P.y; pet.z = P.z; pet.face = P.face; const e = pet.m; e.group.scale.setScalar(0.62); e.group.position.y = -0.1; poseEagle(e, P.t, P.vy > 1 ? 1 : 0.35, 0, P.vy > 1 ? 11 : 5); pet.g.position.set(P.x, P.y - 0.35, P.z); pet.g.rotation.set(clamp(P.vy * 0.04, -0.4, 0.4), P.face, 0); return; }
+  if (P.mount) { // 등에 탄 팻: 주인공 바로 아래에서 같이 달려요
+    const [size] = d.ride, air = !P.ground; pet.x = P.x; pet.y = P.y; pet.z = P.z; pet.face = P.face; pet.foe = null; pet.vy = 0; pet.run = damp(pet.run, air ? 0.45 : clamp(P.run, 0, 1), 10, dt);
+    if (pet.cd <= 0) { const e = foesNear(P.x, P.z, 2.4, P.y)[0], b = boss?.down > 0 && Math.hypot(boss.x - P.x, boss.z - P.z) < 4.9; if (e || b) { pet.bite = 1; e ? hitEnemy(e, d.bite, P.x, P.z) : hitBoss(d.bite); pet.combo > 0 ? (pet.combo--, pet.cd = 0.16) : pet.cd = d.biteDelay; } }
+    pet.m.group.scale.setScalar(size); poseBeast(pet.m, P.t, pet.run, pet.bite); P.seat = (pet.m.body.position.y + pet.m.r * 0.92) * size - 0.56;
+    pet.g.position.set(P.x, P.y, P.z); pet.g.rotation.set(air ? clamp(P.vy * 0.03, -0.3, 0.35) : 0, P.face, 0); return;
+  }
+  if (pet.id !== 'eagle') pet.m.group.scale.setScalar(1);
   const back = P.face, bx = P.x + Math.cos(back) * 1.3 + Math.sin(back) * 0.9, bz = P.z - Math.sin(back) * 1.3 + Math.cos(back) * 0.9;
   let tx = bx, tz = bz, chase = false;
   if (pet.cd <= 0 || pet.foe) {
@@ -93,9 +100,16 @@ function updPet(dt) {
   }
   pet.g.position.set(pet.x, pet.y, pet.z); pet.g.rotation.set(0, pet.face, 0);
 }
+function toggleRide() { // 타기 / 내리기
+  if (mode !== 'play' || !pet || busy || P.rideCd > 0) return; if (W.id === 'tutorial') return say('첫 점프맵은 내 발로 도전해요!', 2);
+  P.rideCd = 0.35; puff(P.x, P.y + 0.4, P.z, 14, '#ffffff', 5);
+  if (pet.id === 'eagle') { P.ride = !P.ride; if (P.ride) { P.vy = 8; P.ground = null; Sound.play('screech'); say('점프를 꾹 누르면 올라가요!'); } }
+  else { P.mount = !P.mount; P.vy = P.mount ? 5 : 7; P.ground = null; P.jumps = 1; Sound.play(P.mount ? (pet.id === 'lion' ? 'roar' : 'bounce') : 'jump'); }
+  hud();
+}
 function useSkill() {
   if (mode !== 'play' || !pet) return; const id = pet.id, d = PETS[id];
-  if (id === 'eagle') { if (P.skill > 0) return; P.ride = !P.ride; P.skill = 0.5; if (P.ride) { P.vy = 8; Sound.play('screech'); say('점프를 꾹 누르면 올라가요!'); } puff(P.x, P.y, P.z, 12, '#ffffff', 5); return; }
+  if (id === 'eagle') return toggleRide();
   if (P.skill > 0) return; P.skill = d.cool;
   const near = foesNear(P.x, P.z, 9, P.y);
   if (id === 'lion') { Sound.play('roar'); shake = 0.5; ring(pet.x, pet.y, pet.z, 9, '#ffc53a', 0.6); pet.bite = 1; near.forEach(e => { e.stun = 3; hitEnemy(e, 2, pet.x, pet.z); }); if (boss?.down > 0) boss.down += 1; }
@@ -106,11 +120,11 @@ function useSkill() {
 
 // ---------- 조작 ----------
 const keys = {}, inp = { x: 0, y: 0, jump: false, camYaw: 0 }; let stick = null, camDrag = null, lastDrag = -9;
-const JUMP = ['Space'], ATK = ['KeyJ', 'KeyF', 'Enter'], SKL = ['KeyK', 'KeyE', 'ShiftLeft'];
+const JUMP = ['Space'], ATK = ['KeyJ', 'KeyF', 'Enter'], SKL = ['KeyK', 'KeyE', 'ShiftLeft'], RIDE = ['KeyR', 'KeyG'];
 addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { if (e.target.tagName !== 'BUTTON' || mode === 'play' || mode === 'cannon') e.preventDefault(); }
   if (e.repeat) return; keys[e.code] = true;
-  if (JUMP.includes(e.code)) pressJump(); if (ATK.includes(e.code)) pressAttack(); if (SKL.includes(e.code)) useSkill();
+  if (JUMP.includes(e.code)) pressJump(); if (ATK.includes(e.code)) pressAttack(); if (SKL.includes(e.code)) useSkill(); if (RIDE.includes(e.code)) toggleRide();
   if (e.code === 'Escape' || e.code === 'KeyP') toggleMenu();
 });
 addEventListener('keyup', e => { keys[e.code] = false; if (JUMP.includes(e.code)) inp.jump = false; });
@@ -133,7 +147,7 @@ canvas.addEventListener('pointermove', e => {
 const up = e => { if (stick?.id === e.pointerId) { stick = null; $('stick').classList.remove('on'); $('knob').style.transform = ''; } if (camDrag?.id === e.pointerId) camDrag = null; };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('contextmenu', e => e.preventDefault());
 const btn = (id, dn, u) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('dn'); try { b.setPointerCapture(e.pointerId); } catch (_) {} dn(); }); const f = () => { b.classList.remove('dn'); u && u(); }; b.addEventListener('pointerup', f); b.addEventListener('pointercancel', f); b.addEventListener('contextmenu', e => e.preventDefault()); };
-btn('bJump', pressJump, () => { inp.jump = false; }); btn('bAtk', pressAttack); btn('bSkill', useSkill);
+btn('bJump', pressJump, () => { inp.jump = false; }); btn('bAtk', pressAttack); btn('bSkill', useSkill); btn('bRide', toggleRide);
 document.addEventListener('touchmove', e => { if (!e.target.closest?.('.panel')) e.preventDefault(); }, { passive: false });
 function readMove() {
   let x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), y = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
@@ -143,14 +157,14 @@ function readMove() {
 // ---------- 카메라 ----------
 const cam = { yaw: 0, pitch: 0.36, dist: 8.6, tx: 0, ty: 0, tz: 0 }; let shake = 0, now = 0;
 function updCam(dt, snap) {
-  const port = innerHeight > innerWidth, want = (P.ride ? 13 : W.id === 'boss' ? 11.5 : 8.6) * (port ? 1.2 : 1);
+  const port = innerHeight > innerWidth, want = (P.ride ? 13 : W.id === 'boss' ? 11.5 : P.mount ? 10 : 8.6) * (port ? 1.2 : 1);
   cam.dist = snap ? want : damp(cam.dist, want, 3, dt);
-  if (keys.KeyQ) cam.yaw += dt * 2.2; if (keys.KeyR) cam.yaw -= dt * 2.2;
+  if (keys.KeyZ) cam.yaw += dt * 2.2; if (keys.KeyC) cam.yaw -= dt * 2.2;
   if (now - lastDrag > 1.6 && !snap) { // 한동안 안 돌리면 알아서 뒤로 와요
     if (boss && boss.hp > 0 && W.id === 'boss') { const a = Math.atan2(-(boss.x - P.x), -(boss.z - P.z)); if (Math.hypot(boss.x - P.x, boss.z - P.z) > 3) cam.yaw += angDiff(cam.yaw, a) * (1 - Math.exp(-1.6 * dt)); }
     else if (P.run > 0.3) { const course = W.id !== 'village' && !P.ride, a = course ? 0 : P.face; const d = angDiff(cam.yaw, a); if (course || Math.abs(d) < 2.4) cam.yaw += d * (1 - Math.exp(-(course ? 1.1 : 0.9) * dt)); }
   }
-  const k = snap ? 1 : 1 - Math.exp(-14 * dt); cam.tx = lerp(cam.tx, P.x, k); cam.tz = lerp(cam.tz, P.z, k); cam.ty = lerp(cam.ty, P.y + 1.5, snap ? 1 : 1 - Math.exp(-(P.ground ? 7 : 5) * dt)); if (P.y + 1.5 < cam.ty - 3) cam.ty = P.y + 4.5;
+  const k = snap ? 1 : 1 - Math.exp(-14 * dt); cam.tx = lerp(cam.tx, P.x, k); cam.tz = lerp(cam.tz, P.z, k); cam.ty = lerp(cam.ty, P.y + 1.5 + (P.mount ? P.seat * 0.6 : 0), snap ? 1 : 1 - Math.exp(-(P.ground ? 7 : 5) * dt)); if (P.y + 1.5 < cam.ty - 3) cam.ty = P.y + 4.5;
   const cp = Math.cos(cam.pitch), dx = Math.sin(cam.yaw) * cp, dy = Math.sin(cam.pitch), dz = Math.cos(cam.yaw) * cp; let D = cam.dist;
   for (let i = 1; i <= 14; i++) { const q = cam.dist * i / 14, x = cam.tx + dx * q, y = cam.ty + dy * q, z = cam.tz + dz * q; if (W.solids.some(s => s.wall && Math.abs(x - s.x) < s.hx + 0.3 && Math.abs(z - s.z) < s.hz + 0.3 && Math.abs(y - s.y) < s.hy + 0.3)) { D = Math.max(1.6, q - 0.6); break; } }
   camera.position.set(cam.tx + dx * D, Math.max(cam.ty + dy * D, W.id === 'village' ? 0.4 : -99), cam.tz + dz * D); camera.lookAt(cam.tx, cam.ty + (W.id === 'boss' ? 1.6 : 0), cam.tz);
@@ -165,7 +179,7 @@ function big(t, sub = '', s = 2.4) { $('big1').textContent = t; $('big2').textCo
 function hud() {
   const m = maxHp(); $('hearts').innerHTML = Array.from({ length: m }, (_, i) => `<svg viewBox="0 0 24 22" class="${i < P.hp ? '' : 'off'}"><path d="M12 21C4 14.5 1 11 1 6.6 1 3.4 3.4 1 6.5 1 8.7 1 10.8 2.2 12 4.2 13.2 2.2 15.3 1 17.5 1 20.6 1 23 3.4 23 6.6 23 11 20 14.5 12 21Z"/></svg>`).join('');
   $('coinN').textContent = SV.coins; $('featN').textContent = STAGES.filter(s => SV.feathers[s]).length + '/3';
-  $('petN').textContent = SV.pet ? PETS[SV.pet].name : '팻 없음'; $('bSkill').style.display = SV.pet ? '' : 'none'; $('skillT').textContent = SV.pet ? PETS[SV.pet].skill : '';
+  $('petN').textContent = SV.pet ? PETS[SV.pet].name : '팻 없음'; $('bSkill').style.display = SV.pet ? '' : 'none'; $('bRide').style.display = SV.pet ? '' : 'none'; $('rideT').textContent = P.ride || P.mount ? '내리기' : '타기'; $('skillT').textContent = SV.pet ? PETS[SV.pet].skill : '';
 }
 const goal = t => { $('goal').textContent = t; };
 const barOn = (name, k) => { $('boss').classList.add('on'); $('bossN').textContent = name; $('bossF').style.transform = `scaleX(${clamp(k, 0, 1)})`; }, barOff = () => $('boss').classList.remove('on');
@@ -175,7 +189,7 @@ function fade(col, fn, hold = 250) { const f = $('fade'); f.style.background = c
 let mode = 'title', boss = null, strikes = [], shots = [], run = null, busy = false;
 function enter(id, at) {
   boss = null; strikes = []; shots = []; run = null; near = null; barOff(); loadZone(id); save();
-  P.held = false; dots.visible = false; if (pet) pet.g.visible = true; Object.assign(P, { x: W.spawn.x, y: W.spawn.y, z: W.spawn.z, vx: 0, vy: 0, vz: 0, face: 0, ground: null, inv: 1, atk: 0, skill: 0, dash: 0, shield: 0, ride: false, jumps: 0 }); if (at) Object.assign(P, at);
+  P.held = false; dots.visible = false; if (id === 'tutorial') P.mount = false; if (pet) pet.g.visible = true; Object.assign(P, { x: W.spawn.x, y: W.spawn.y, z: W.spawn.z, vx: 0, vy: 0, vz: 0, face: 0, ground: null, inv: 1, atk: 0, skill: 0, dash: 0, shield: 0, ride: false, jumps: 0 }); if (at) Object.assign(P, at);
   P.check.copy(W.spawn); P.hp = maxHp(); if (pet) { pet.x = P.x + 1.2; pet.y = P.y; pet.z = P.z + 1; pet.foe = null; pet.vy = 0; }
   cam.yaw = 0; cam.pitch = id === 'village' ? 0.26 : id === 'boss' ? 0.2 : 0.42; lastDrag = -9; mode = 'play'; document.body.dataset.mode = 'play'; $('timer').classList.toggle('on', id === 'tutorial'); hud(); updCam(0, true);
   const n = STAGES.filter(s => SV.feathers[s]).length;
@@ -203,9 +217,9 @@ function fell() {
 
 // ---------- 주인공 움직이기 ----------
 function updPlayer(dt) {
-  P.t += dt; ['inv', 'atkCd', 'skill', 'shield', 'dash', 'fast', 'buf', 'knock'].forEach(k => { P[k] = Math.max(0, (P[k] || 0) - dt); }); P.coyote = P.ground ? 0.11 : Math.max(0, P.coyote - dt);
+  P.t += dt; ['inv', 'atkCd', 'skill', 'shield', 'dash', 'fast', 'buf', 'knock', 'rideCd'].forEach(k => { P[k] = Math.max(0, (P[k] || 0) - dt); }); P.coyote = P.ground ? 0.11 : Math.max(0, P.coyote - dt);
   readMove(); const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), mx = inp.x * c - inp.y * s, mz = -inp.x * s - inp.y * c, mag = Math.hypot(mx, mz), d = petDef();
-  const sp = PLAYER.speed * (1 + SV.up.boots * 0.05) * d.speed * (P.fast > 0 ? 1.35 : 1) * (P.ride ? 1.7 : 1), ice = P.ground?.ice, acc = P.knock > 0 ? 2 : ice ? (mag > 0 ? 4 : 1.6) : P.ground ? 16 : 9;
+  const sp = PLAYER.speed * (1 + SV.up.boots * 0.05) * d.speed * (P.fast > 0 ? 1.35 : 1) * (P.ride ? 1.7 : P.mount ? d.ride[1] : 1), ice = P.ground?.ice, acc = P.knock > 0 ? 2 : ice ? (mag > 0 ? 4 : 1.6) : P.ground ? 16 : 9;
   P.vx = damp(P.vx, mx * sp, acc, dt); P.vz = damp(P.vz, mz * sp, acc, dt);
   if (P.dash > 0) { P.vx = -Math.sin(P.face) * 21; P.vz = -Math.cos(P.face) * 21; P.vy = Math.max(P.vy, -1); puff(P.x, P.y + 0.3, P.z, 1, '#ffd9a0', 2, 0.2); foesNear(P.x, P.z, 1.5, P.y).forEach(e => { if (!P.hits.has(e)) { P.hits.add(e); hitEnemy(e, 4, P.x, P.z); shake = 0.3; } }); if (boss?.down > 0 && !P.hits.has(boss) && Math.hypot(boss.x - P.x, boss.z - P.z) < 4) { P.hits.add(boss); hitBoss(8); } }
   if (mag > 0.1 && P.dash <= 0) P.face += angDiff(P.face, Math.atan2(-mx, -mz)) * (1 - Math.exp(-15 * dt));
@@ -242,12 +256,12 @@ function strike() {
   if (boss && boss.down > 0 && Math.hypot(boss.x - P.x, boss.z - P.z) < 4.9) { hitBoss(atkPow()); any = true; } if (any) shake = Math.max(shake, 0.16);
 }
 function drawPlayer(dt) {
-  const g = hero.group; g.position.set(P.x, P.y, P.z); g.rotation.set(0, P.face, 0); P.squash = damp(P.squash, 0, 11, dt); P.spin = Math.max(0, P.spin - dt * 2.1); const q = P.squash; g.scale.set(1 + q * 0.6, 1 - q, 1 + q * 0.6);
-  poseHero(hero, { t: P.t, run: P.run, air: !P.ground && !P.ride && mode === 'play', vy: P.vy, atk: P.atk, held: P.held, ride: P.ride });
-  if (P.spin > 0 && !P.ride) { hero.body.rotation.x = -(1 - P.spin) * TAU; hero.body.position.y = Math.sin(P.spin * Math.PI) * 0.35 + (1 - Math.cos((1 - P.spin) * TAU)) * 0.35; }
+  const sit = P.mount && !P.held, sy = sit ? P.seat : 0, g = hero.group; g.position.set(P.x + (sit ? Math.sin(P.face) * 0.12 : 0), P.y + sy, P.z + (sit ? Math.cos(P.face) * 0.12 : 0)); g.rotation.set(0, P.face, 0); P.squash = damp(P.squash, 0, 11, dt); P.spin = Math.max(0, P.spin - dt * 2.1); const q = P.squash; g.scale.set(1 + q * 0.6, 1 - q, 1 + q * 0.6);
+  poseHero(hero, { t: P.t, run: P.run, air: !P.ground && !P.ride && mode === 'play', vy: P.vy, atk: P.atk, held: P.held, ride: P.ride || sit });
+  if (P.spin > 0 && !P.ride && !sit) { hero.body.rotation.x = -(1 - P.spin) * TAU; hero.body.position.y = Math.sin(P.spin * Math.PI) * 0.35 + (1 - Math.cos((1 - P.spin) * TAU)) * 0.35; }
   g.visible = !(P.inv > 0 && P.shield <= 0 && mode === 'play' && Math.floor(P.t * 14) % 2);
-  slash.material.opacity = P.atk > 0.15 ? P.atk * 0.75 : 0; if (P.atk > 0) { slash.position.set(P.x, P.y + 0.85, P.z); slash.rotation.set(-Math.PI / 2 + 0.12, P.face, 0); slash.rotation.z = lerp(0.9, -0.5, 1 - P.atk) + 0.4; }
-  const gy = mode === 'play' ? groundAt(P.x, P.y, P.z) : null; blob.visible = gy !== null && !P.held; if (gy !== null) { blob.position.set(P.x, gy + 0.04, P.z); blob.scale.setScalar(1 + clamp((P.y - gy) * 0.06, 0, 0.7)); }
+  slash.material.opacity = P.atk > 0.15 ? P.atk * 0.75 : 0; if (P.atk > 0) { slash.position.set(P.x, P.y + 0.85 + sy * 0.7, P.z); slash.rotation.set(-Math.PI / 2 + 0.12, P.face, 0); slash.rotation.z = lerp(0.9, -0.5, 1 - P.atk) + 0.4; }
+  const gy = mode === 'play' ? groundAt(P.x, P.y, P.z) : null; blob.visible = gy !== null && !P.held; if (gy !== null) { blob.position.set(P.x, gy + 0.04, P.z); blob.scale.setScalar((sit ? 1.7 : 1) + clamp((P.y - gy) * 0.06, 0, 0.7)); }
   if (P.shield > 0 && Math.random() < 0.5) puff(P.x + rnd(-0.5, 0.5), P.y + rnd(1.4), P.z + rnd(-0.5, 0.5), 1, '#ffc53a', 1, 0.1, 0.4, -2);
 }
 
@@ -335,7 +349,7 @@ let cutscene = null, eagle = null, sunk = 0, seaT = 0, fireCd = 0; const aim = {
 const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe14a' }), 22); dots.frustumCulled = false; dots.visible = false; scene.add(dots);
 const ballGeo = new THREE.SphereGeometry(0.3, 12, 10), ballMat = new THREE.MeshStandardMaterial({ color: '#20242c', roughness: 0.4, metalness: 0.4 }); ballGeo.shared = ballMat.shared = true;
 const seaH = (x, z, t) => (Math.sin(x * 0.22 + t * 1.1) * 0.5 + Math.sin(z * 0.31 - t * 0.9 + x * 0.1) * 0.4) * 0.45;
-function startSea(title) { boss = null; shots = []; strikes = []; run = null; loadZone('sea'); sunk = 0; seaT = 0; aim.yaw = 0; aim.pitch = 0.2; P.held = false; P.ride = false; P.inv = 0; if (pet) pet.g.visible = false; eagle = makeEagle(); W.g.add(eagle.group); eagle.group.visible = false; mode = title ? 'title' : 'cannon'; document.body.dataset.mode = mode; }
+function startSea(title) { boss = null; shots = []; strikes = []; run = null; loadZone('sea'); sunk = 0; seaT = 0; aim.yaw = 0; aim.pitch = 0.2; P.held = false; P.ride = P.mount = false; P.inv = 0; if (pet) pet.g.visible = false; eagle = makeEagle(); W.g.add(eagle.group); eagle.group.visible = false; mode = title ? 'title' : 'cannon'; document.body.dataset.mode = mode; }
 const muzzle = () => { const c = W.cannon; W.ship.updateMatrixWorld(true); return c.barrel.localToWorld(V3(0, 0, -1.5)); };
 const aimDir = () => V3(-Math.sin(aim.yaw) * Math.cos(aim.pitch), Math.sin(aim.pitch), -Math.cos(aim.yaw) * Math.cos(aim.pitch));
 function fireCannon() { if (fireCd > 0 || busy) return; fireCd = 0.7; const p = muzzle(), v = aimDir().multiplyScalar(38), m = new THREE.Mesh(ballGeo, ballMat); m.position.copy(p); W.g.add(m); shots.push({ m, v, sea: true }); Sound.play('boom'); shake = 0.3; puff(p.x, p.y, p.z, 14, ['#ffffff', '#ffd23c', '#c9c9c9'], 5, 0.26, 0.6, -1); W.cannon.kick = 1; }
@@ -430,11 +444,11 @@ $('mReset').onclick = e => { if (e.target.textContent !== '정말 다 지울까�
 function drawShop() { $('shopC').textContent = SV.coins; $('items').innerHTML = SHOP.map(s => { const l = SV.up[s.id], c = s.cost[l]; return `<button data-buy="${s.id}" ${c === undefined || SV.coins < c ? 'disabled' : ''}><span>${s.name}</span><em>${s.desc} · ${l}/${s.cost.length}단계</em><strong>${c === undefined ? '최고!' : `동전 ${c}`}</strong></button>`; }).join(''); }
 function openShop() { mode = 'menu'; drawShop(); open('shop'); } function closeShop() { close(); mode = 'play'; } $('sClose').onclick = closeShop;
 $('items').onclick = e => { const b = e.target.closest('[data-buy]'); if (!b || b.disabled) return; const s = SHOP.find(q => q.id === b.dataset.buy), c = s.cost[SV.up[s.id]]; if (c === undefined || SV.coins < c) return; SV.coins -= c; SV.up[s.id]++; P.hp = maxHp(); save(); hud(); Sound.play('win'); drawShop(); };
-$('gGo').onclick = () => { close(); fade('#fff', () => { cutscene = null; enter('village'); }); }; $('gRetry').onclick = () => { close(); fade('#fff', () => { cutscene = null; enter('tutorial'); }); };
-$('eGo').onclick = () => { close(); fade('#fff', () => { cutscene = null; setPet('eagle'); enter('village'); say('E 또는 스킬 버튼으로 강철독수리를 타 보세요!', 6); }); };
+$('gGo').onclick = () => { close(); fade('#fff', () => { cutscene = null; enter('village'); say(TOUCH ? '타기 버튼을 누르면 팻의 등에 탈 수 있어요!' : 'R 키를 누르면 팻의 등에 탈 수 있어요!', 6); }); }; $('gRetry').onclick = () => { close(); fade('#fff', () => { cutscene = null; enter('tutorial'); }); };
+$('eGo').onclick = () => { close(); fade('#fff', () => { cutscene = null; setPet('eagle'); enter('village'); say('R 키 또는 타기 버튼으로 강철독수리를 타 보세요!', 6); }); };
 function beginIntro() { cutscene = null; startSea(false); hud(); goal(''); big('해적선이다!', '포를 쏴서 모두 물리치세요', 3); }
 $('tNew').onclick = () => { Sound.start(); close(); $('title').classList.remove('on'); if (SV.started) fade('#fff', () => { if (SV.pet) setPet(SV.pet); enter('village'); big('바람 마을', '', 1.8); }); else fade('#fff', beginIntro); };
-$('tHow').textContent = TOUCH ? '왼쪽을 문질러 움직이고, 오른쪽 버튼으로 점프와 공격! 오른쪽 화면을 문지르면 둘러봐요.' : '이동 WASD 또는 화살표 · 점프 스페이스(두 번 누르면 2단 점프) · 공격 J 또는 클릭 · 팻 기술 E · 마우스를 누른 채 끌면 둘러보기';
+$('tHow').textContent = TOUCH ? '왼쪽을 문질러 움직이고, 오른쪽 버튼으로 점프와 공격! 오른쪽 화면을 문지르면 둘러봐요.' : '이동 WASD 또는 화살표 · 점프 스페이스(두 번 누르면 2단 점프) · 공격 J 또는 클릭 · 팻 기술 E · 팻 타기 R · 마우스를 누른 채 끌면 둘러보기';
 if (SV.started) $('tNew').textContent = '이어하기';
 
 // ---------- 매 순간 반복 ----------
