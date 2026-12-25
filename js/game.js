@@ -4,7 +4,7 @@ const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in windo
 document.body.classList.toggle('touch', TOUCH);
 
 // ---------- 저장 ----------
-const KEY = 'steel-eagle-v1', VERSION = 4;
+const KEY = 'steel-eagle-v1', VERSION = 5;
 const fresh = () => ({ pets: [], pet: null, coins: 0, up: { heart: 0, sword: 0, boots: 0 }, feathers: {}, eagle: false, best: null, started: false, sound: true });
 let SV = fresh();
 try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) SV = { ...fresh(), ...d, up: { ...fresh().up, ...d.up } }; } catch (e) {}
@@ -61,15 +61,16 @@ const atkPow = () => (PLAYER.attack + SV.up.sword) * petDef().attack;
 // ---------- 팻 ----------
 let pet = null;
 function setPet(id) {
-  if (pet) { scene.remove(pet.g); pet.g.traverse(o => o.geometry?.dispose()); }
+  if (pet) { scene.remove(pet.g); pet.g.traverse(o => { if (o.geometry && !o.geometry.shared) o.geometry.dispose(); }); }
   pet = null; SV.pet = id; P.ride = false; if (!id || id === 'eagle') P.mount = false; if (!id) return;
-  const m = id === 'eagle' ? makeEagle() : PET_MAKERS[id](), g = new THREE.Group(); g.add(m.group); if (id === 'eagle') m.group.scale.setScalar(0.3);
+  const m = id === 'eagle' ? makeEagle() : isSea(id) ? makeSeaPet(id) : PET_MAKERS[id](), g = new THREE.Group(); g.add(m.group); if (id === 'eagle') m.group.scale.setScalar(0.3);
   scene.add(g); pet = { id, m, g, x: P.x + 1, y: P.y, z: P.z + 1, vy: 0, face: 0, cd: 1, bite: 0, foe: null, run: 0, combo: 0 };
   P.hp = Math.min(P.hp, maxHp()); hud(); save();
 }
 function groundAt(x, y, z) { let best = null, by = -1e9; for (const s of W.solids) { if (s.off) continue; const top = s.y + s.hy; if (top <= y + 0.5 && top > by && inside(s, x, z, 0)) { by = top; best = s; } } return best ? by : null; }
 const inside = (s, x, z, r) => s.round ? Math.hypot(x - s.x, z - s.z) < s.round + r : Math.abs(x - s.x) < s.hx + r && Math.abs(z - s.z) < s.hz + r;
 const foesNear = (x, z, r, y) => W.enemies.filter(e => e.hp > 0 && Math.hypot(e.x - x, e.z - z) < r + e.r && Math.abs(e.y - y) < 4);
+const posePet = (m, t, run, bite) => m.pose ? m.pose(t, run, bite) : poseBeast(m, t, run, bite);
 function updPet(dt) {
   if (!pet) return; const d = PETS[pet.id];
   pet.cd -= dt; pet.bite = Math.max(0, pet.bite - dt * 4);
@@ -77,7 +78,7 @@ function updPet(dt) {
   if (P.mount) { // 등에 탄 팻: 주인공 바로 아래에서 같이 달려요
     const [size] = d.ride, air = !P.ground; pet.x = P.x; pet.y = P.y; pet.z = P.z; pet.face = P.face; pet.foe = null; pet.vy = 0; pet.run = damp(pet.run, air ? 0.45 : clamp(P.run, 0, 1), 10, dt);
     if (pet.cd <= 0) { const e = foesNear(P.x, P.z, 2.4, P.y)[0], b = boss?.down > 0 && Math.hypot(boss.x - P.x, boss.z - P.z) < 4.9; if (e || b) { pet.bite = 1; e ? hitEnemy(e, d.bite, P.x, P.z) : hitBoss(d.bite); pet.combo > 0 ? (pet.combo--, pet.cd = 0.16) : pet.cd = d.biteDelay; } }
-    pet.m.group.scale.setScalar(size); poseBeast(pet.m, P.t, pet.run, pet.bite); P.seat = (pet.m.body.position.y + pet.m.r * 0.92) * size - 0.56;
+    pet.m.group.scale.setScalar(size); posePet(pet.m, P.t, pet.run, pet.bite); if (pet.m.rings) pet.m.rings.forEach(r => { r.visible = !P.onSea; }); P.seat = (pet.m.body.position.y + pet.m.r * 0.92) * size - 0.56;
     pet.g.position.set(P.x, P.y, P.z); pet.g.rotation.set(air ? clamp(P.vy * 0.03, -0.3, 0.35) : 0, P.face, 0); return;
   }
   if (pet.id !== 'eagle') pet.m.group.scale.setScalar(1);
@@ -96,12 +97,12 @@ function updPet(dt) {
   else { // 땅이 있으면 땅 위로, 없으면 주인공 높이로 폴짝
     const gy = groundAt(pet.x, Math.max(pet.y, P.y) + 0.8, pet.z), want = gy !== null && gy > P.y - 2.5 ? gy : P.y;
     if (pet.y > want + 0.05 || pet.vy > 0) { pet.vy -= 28 * dt; pet.y += pet.vy * dt; if (pet.y <= want) { pet.y = want; pet.vy = 0; } } else { if (want - pet.y > 0.3) pet.vy = 0; pet.y = damp(pet.y, want, 16, dt); if (gy === null && pet.vy === 0 && sp > 1) pet.vy = 5; }
-    poseBeast(pet.m, P.t, pet.run, pet.bite);
+    posePet(pet.m, P.t, pet.run, pet.bite); if (pet.m.rings) pet.m.rings.forEach(r => { r.visible = true; });
   }
   pet.g.position.set(pet.x, pet.y, pet.z); pet.g.rotation.set(0, pet.face, 0);
 }
 function toggleRide() { // 타기 / 내리기
-  if (mode !== 'play' || !pet || busy || P.rideCd > 0) return; if (W.id === 'tutorial') return say('첫 점프맵은 내 발로 도전해요!', 2);
+  if (mode !== 'play' || !pet || busy || P.rideCd > 0) return; if (W.id === 'tutorial') return say('첫 점프맵은 내 발로 도전해요!', 2); if (P.mount && P.onSea) return say('바다 한가운데에서는 내릴 수 없어요!', 2);
   P.rideCd = 0.35; puff(P.x, P.y + 0.4, P.z, 14, '#ffffff', 5);
   if (pet.id === 'eagle') { P.ride = !P.ride; if (P.ride) { P.vy = 8; P.ground = null; Sound.play('screech'); say('점프를 꾹 누르면 올라가요!'); } }
   else { P.mount = !P.mount; P.vy = P.mount ? 5 : 7; P.ground = null; P.jumps = 1; Sound.play(P.mount ? (pet.id === 'lion' ? 'roar' : 'bounce') : 'jump'); }
@@ -114,7 +115,11 @@ function useSkill() {
   const near = foesNear(P.x, P.z, 9, P.y);
   if (id === 'lion') { Sound.play('roar'); shake = 0.5; ring(pet.x, pet.y, pet.z, 9, '#ffc53a', 0.6); pet.bite = 1; near.forEach(e => { e.stun = 3; hitEnemy(e, 2, pet.x, pet.z); }); if (boss?.down > 0) boss.down += 1; }
   if (id === 'hyena') { Sound.play('dash'); pet.combo = 4; pet.cd = 0; if (P.hp < maxHp()) { P.hp++; puff(P.x, P.y + 1, P.z, 10, '#ff5a6e', 3, 0.14, 0.8, -2); } hud(); }
-  if (id === 'boar') { Sound.play('dash'); P.dash = 0.42; P.shield = 3; P.vy = Math.max(P.vy, 2); P.hits = new Set(); }
+  if (id === 'boar') { Sound.play('dash'); P.dash = 0.42; P.dashPow = 4; P.shield = 3; P.vy = Math.max(P.vy, 2); P.hits = new Set(); }
+  if (id === 'snake' || id === 'shark') { Sound.play('dash'); Sound.play('splash'); P.dash = id === 'snake' ? 0.75 : 0.45; P.shield = Math.max(P.shield, P.dash + 0.2); P.vy = Math.max(P.vy, 3); P.hits = new Set(); P.dashPow = id === 'shark' ? 7 : 3; for (let i = 0; i < 3; i++) ring(P.x, P.y + 0.1, P.z, 2 + i, '#9fe8ff', 0.4 + i * 0.1); }
+  if (id === 'angler') { Sound.play('flag'); $('fade').style.background = '#eaffb0'; $('fade').classList.add('on'); setTimeout(() => { if (!busy) $('fade').classList.remove('on'); }, 90); ring(P.x, P.y, P.z, 11, '#d8ff7a', 0.6); foesNear(P.x, P.z, 11, P.y).forEach(e => { e.stun = 5; hitEnemy(e, 2, P.x, P.z); }); if (boss?.down > 0) boss.down += 1.5; }
+  if (id === 'turtle') { Sound.play('flag'); P.shield = 6; ring(P.x, P.y, P.z, 3, '#8fe8a0', 0.6); }
+  if (id === 'dragon') { Sound.play('roar'); Sound.play('splash'); shake = 0.6; const fx = -Math.sin(P.face), fz = -Math.cos(P.face), on = q => { const dx = q.x - P.x, dz = q.z - P.z, u = dx * fx + dz * fz; return u > -1 && u < 16 && Math.abs(dx * fz - dz * fx) < 2 + q.r; }; for (let i = 1; i < 15; i++) puff(P.x + fx * i, P.y + 1.1, P.z + fz * i, 6, ['#ffffff', '#8fe3f7', '#ffd95c'], 3.5, 0.32, 0.6, 1); W.enemies.filter(e => e.hp > 0 && on(e) && Math.abs(e.y - P.y) < 4).forEach(e => hitEnemy(e, 8, P.x, P.z)); if (boss?.down > 0 && on(boss)) hitBoss(12); }
   if (id === 'weasel') { Sound.play('bounce'); P.vy = 19; P.jumps = Math.min(P.jumps, 1); P.fast = 4; P.spin = 1; P.ground = null; for (let i = 0; i < 3; i++) ring(P.x, P.y + i * 0.5, P.z, 2.4 - i * 0.5, '#bff3ff', 0.5); puff(P.x, P.y, P.z, 24, ['#ffffff', '#bff3ff'], 6); near.filter(e => Math.hypot(e.x - P.x, e.z - P.z) < 3 + e.r).forEach(e => hitEnemy(e, 2, P.x, P.z)); }
 }
 
@@ -187,12 +192,12 @@ function readMove() {
 // ---------- 카메라 ----------
 const cam = { yaw: 0, pitch: 0.36, base: 0.36, dist: 8.6, tx: 0, ty: 0, tz: 0 }; let shake = 0, now = 0;
 function updCam(dt, snap) {
-  const port = innerHeight > innerWidth, want = (P.ride ? 13 : W.id === 'boss' ? 11.5 : P.mount ? 10 : 8.6) * (port ? 1.2 : 1);
+  const port = innerHeight > innerWidth, want = (P.ride ? 13 : boss ? 11.5 : P.mount ? 10 : 8.6) * (port ? 1.2 : 1);
   cam.dist = snap ? want : damp(cam.dist, want, 3, dt);
   if (keys.KeyZ) cam.yaw += dt * 2.2; if (keys.KeyC) cam.yaw -= dt * 2.2;
   if (now - lastDrag > 1.6 && !snap && (inp.x || inp.y)) cam.pitch = damp(cam.pitch, cam.base, 1.6, dt); // 위아래 시점도 원래대로
   if (now - lastDrag > 1.6 && !snap) { // 한동안 안 돌리면 알아서 뒤로 와요
-    if (boss && boss.hp > 0 && W.id === 'boss') { const a = Math.atan2(-(boss.x - P.x), -(boss.z - P.z)); if (Math.hypot(boss.x - P.x, boss.z - P.z) > 3) cam.yaw += angDiff(cam.yaw, a) * (1 - Math.exp(-1.6 * dt)); }
+    if (boss && boss.hp > 0) { const a = Math.atan2(-(boss.x - P.x), -(boss.z - P.z)); if (Math.hypot(boss.x - P.x, boss.z - P.z) > 3) cam.yaw += angDiff(cam.yaw, a) * (1 - Math.exp(-1.6 * dt)); }
     else if (P.run > 0.3) { const course = W.id !== 'village' && !P.ride, a = course ? 0 : P.face; const d = angDiff(cam.yaw, a); if (course || inp.y > -0.2) cam.yaw += d * (1 - Math.exp(-(course ? 1.1 : 0.9) * dt)); }
   }
   const k = snap ? 1 : 1 - Math.exp(-14 * dt); cam.tx = lerp(cam.tx, P.x, k); cam.tz = lerp(cam.tz, P.z, k); cam.ty = lerp(cam.ty, P.y + 1.5 + (P.mount ? P.seat * 0.6 : 0), snap ? 1 : 1 - Math.exp(-(P.ground ? 7 : 5) * dt)); if (P.y + 1.5 < cam.ty - 3) cam.ty = P.y + 4.5;
@@ -227,6 +232,7 @@ function enter(id, at) {
   if (id === 'village') goal(!SV.pets.length ? '노란 화살표가 있는 "첫 점프맵" 문으로 가세요' : SV.eagle ? '강철독수리를 타고 마음껏 날아 보세요!' : n < 3 ? `강철 깃털을 모으세요 (${n}/3)` : '강철 둥지로 가서 강철독수리와 싸우세요!');
   if (id === 'tutorial') { run = { t: 0, falls: 0, on: false }; goal('빨리 도착할수록 높은 등급의 팻을 만나요!'); }
   if (STAGES.includes(id)) goal('문지기 골렘을 이기고 강철 깃털을 얻으세요');
+  if (id === 'ocean') goal('섬 끝까지 가서 거대 해수를 만나 보세요!');
   if (id === 'boss') startBoss();
   if (id !== 'village' && id !== 'boss') big(W.z.name, id === 'tutorial' ? '출발!' : '');
 }
@@ -238,7 +244,7 @@ function hurt(n = 1, fx, fz) {
   if (fx !== undefined && !P.ride) { const a = Math.atan2(P.x - fx, P.z - fz); P.vx = Math.sin(a) * 9; P.vz = Math.cos(a) * 9; P.vy = 6; P.ground = null; P.knock = 0.25; }
   if (P.hp <= 0) faint();
 }
-function faint() { if (busy) return; mode = 'dead'; big('앗!', '깃발에서 다시 도전!', 1.6); setTimeout(() => fade('#14213a', () => { if (W.id === 'boss') return enter('boss'); P.hp = maxHp(); respawn(); mode = 'play'; hud(); }), 700); }
+function faint() { if (busy) return; mode = 'dead'; big('앗!', '깃발에서 다시 도전!', 1.6); setTimeout(() => fade('#14213a', () => { if (W.id === 'boss') return enter('boss'); if (boss?.kind === 'sea') { endSeaBoss(); P.check.copy(W.preBoss || W.spawn); } P.hp = maxHp(); respawn(); mode = 'play'; hud(); }), 700); }
 function respawn() { Object.assign(P, { x: P.check.x, y: P.check.y + 0.4, z: P.check.z, vx: 0, vy: 0, vz: 0, inv: 1.6, dash: 0, ground: null, jumps: 0, ride: false }); if (pet) { pet.x = P.x + 1; pet.y = P.y; pet.z = P.z + 1; pet.foe = null; } W.solids.forEach(s => { if (s.fall) s.ft = 0; }); lastDrag = -9; cam.yaw = 0; updCam(0, true); }
 function fell() {
   if (busy) return; Sound.play(W.liquid ? 'splash' : 'hurt'); if (W.liquid) puff(P.x, W.liquid.position.y + 0.6, P.z, 24, W.id === 'lava' ? ['#ffb03a', '#ff5a1c'] : ['#ffffff', '#9fe3f5'], 8, 0.22, 0.9);
@@ -247,12 +253,13 @@ function fell() {
 }
 
 // ---------- 주인공 움직이기 ----------
+const SEA_FLOOR = { x: 1e6, z: 1e6, y: 0, hx: 0, hy: 0, hz: 0, dx: 0, dy: 0, dz: 0 };
 function updPlayer(dt) {
   P.t += dt; ['inv', 'atkCd', 'skill', 'shield', 'dash', 'fast', 'buf', 'knock', 'rideCd'].forEach(k => { P[k] = Math.max(0, (P[k] || 0) - dt); }); P.coyote = P.ground ? 0.11 : Math.max(0, P.coyote - dt);
   readMove(); const s = Math.sin(cam.yaw), c = Math.cos(cam.yaw), mx = inp.x * c - inp.y * s, mz = -inp.x * s - inp.y * c, mag = Math.hypot(mx, mz), d = petDef();
-  const sp = PLAYER.speed * (1 + SV.up.boots * 0.05) * d.speed * (P.fast > 0 ? 1.35 : 1) * (P.ride ? 1.7 : P.mount ? d.ride[1] : 1), ice = P.ground?.ice, acc = P.knock > 0 ? 2 : ice ? (mag > 0 ? 4 : 1.6) : P.ground ? 16 : 9;
+  const sp = PLAYER.speed * (1 + SV.up.boots * 0.05) * d.speed * (P.fast > 0 ? 1.35 : 1) * (P.ride ? 1.7 : P.mount ? d.ride[1] * (P.onSea ? 1.3 : 1) : 1), ice = P.ground?.ice, acc = P.knock > 0 ? 2 : ice ? (mag > 0 ? 4 : 1.6) : P.ground ? 16 : 9;
   P.vx = damp(P.vx, mx * sp, acc, dt); P.vz = damp(P.vz, mz * sp, acc, dt);
-  if (P.dash > 0) { P.vx = -Math.sin(P.face) * 21; P.vz = -Math.cos(P.face) * 21; P.vy = Math.max(P.vy, -1); puff(P.x, P.y + 0.3, P.z, 1, '#ffd9a0', 2, 0.2); foesNear(P.x, P.z, 1.5, P.y).forEach(e => { if (!P.hits.has(e)) { P.hits.add(e); hitEnemy(e, 4, P.x, P.z); shake = 0.3; } }); if (boss?.down > 0 && !P.hits.has(boss) && Math.hypot(boss.x - P.x, boss.z - P.z) < 4) { P.hits.add(boss); hitBoss(8); } }
+  if (P.dash > 0) { P.vx = -Math.sin(P.face) * 21; P.vz = -Math.cos(P.face) * 21; P.vy = Math.max(P.vy, -1); puff(P.x, P.y + 0.3, P.z, 1, '#ffd9a0', 2, 0.2); foesNear(P.x, P.z, 1.5, P.y).forEach(e => { if (!P.hits.has(e)) { P.hits.add(e); hitEnemy(e, P.dashPow || 4, P.x, P.z); shake = 0.3; } }); if (boss?.down > 0 && !P.hits.has(boss) && Math.hypot(boss.x - P.x, boss.z - P.z) < 4) { P.hits.add(boss); hitBoss(8); } }
   if (mag > 0.1 && P.dash <= 0) P.face += angDiff(P.face, Math.atan2(-mx, -mz)) * (1 - Math.exp(-15 * dt));
   P.run = damp(P.run, P.ground ? clamp(Math.hypot(P.vx, P.vz) / PLAYER.speed, 0, 1.2) : 0, 12, dt);
   // 점프
@@ -276,6 +283,13 @@ function updPlayer(dt) {
       P.y = top; P.vy = 0; P.ground = q; P.jumps = 0; if (!was && vy0 < -7) { Sound.play('land'); puff(P.x, P.y + 0.1, P.z, 6, '#f1e8d8', 2.5); P.squash = 0.25; } if (q.fall && !q.ft) { q.ft = 0.001; }
     } else if (P.vy > 0 && !q.round && oy + H <= bot + 0.1 && P.y + H > bot) { P.y = bot - H; P.vy = 0; } }
   if (P.ground && inside(P.ground, P.x, P.z, -0.1)) { const f = W.flags.find(f => f.s === P.ground && !f.on); if (f) { W.flags.forEach(q => { q.on = q === f || q.on; }); f.on = true; f.m.material.color.set('#ff4a3a'); P.check.set(f.s.x, f.y, f.s.z + (f.s.bar ? f.s.hz - 0.8 : 0)); Sound.play('flag'); puff(f.x, f.y + 2, f.z, 14, ['#ffd23c', '#ff4a3a', '#fff'], 4); say('여기서 다시 시작할 수 있어요!', 1.6); } }
+  // 해수를 타면 물 위를 달려요
+  P.onSea = false;
+  if (P.mount && pet?.m.sea && W.water !== undefined && P.vy <= 0 && P.y <= W.water) {
+    if (W.id === 'village' && Math.hypot(P.x, P.z) < 33.4) { P.y = 0.02; P.vy = 0; }
+    else { if (!was && vy0 < -5) { splash(P.x, P.z, 20, 0.6); Sound.play('splash'); } P.y = W.water; P.vy = 0; P.jumps = 0; P.onSea = true; P.ground = SEA_FLOOR; if (Math.hypot(P.vx, P.vz) > 3 && Math.random() < dt * 40) puff(P.x + rnd(-0.7, 0.7) + Math.sin(P.face) * 1.4, W.water + 0.2, P.z + rnd(-0.7, 0.7) + Math.cos(P.face) * 1.4, 1, '#ffffff', 2.5, 0.2, 0.6); }
+  }
+  if (W.id === 'village' && P.onSea) { const r = Math.hypot(P.x, P.z); if (r > 110) { P.x *= 110 / r; P.z *= 110 / r; } }
   if (W.id === 'village' && P.ride) { const r = Math.hypot(P.x, P.z); if (r > 110) { P.x *= 110 / r; P.z *= 110 / r; } if (P.y < 0.6 && r > 33) { P.y = 0.6; P.vy = Math.max(0, P.vy); } }
   if (P.y < W.z.kill) return fell();
   // 칼
@@ -357,7 +371,7 @@ function updWorld(dt) {
     for (const p of W.portals) if (!busy && Math.hypot(P.x - p.x, P.z - p.z) < 1.5 && P.y < 3) { if (p.locked) { say(p.title + ' 문은 아직 잠겨 있어요', 1.2); const l = Math.hypot(P.x, P.z) || 1; P.vx = -P.x / l * 8; P.vz = -P.z / l * 8; } else travel(p.to); }
     for (const n of W.npcs) { const d = Math.hypot(P.x - n.x, P.z - n.z); poseHero(n.h, { t: W.t + n.x, run: 0, air: false, vy: 0, atk: 0 }); if (d < 4) { n.h.group.rotation.y += angDiff(n.h.group.rotation.y, Math.atan2(-(P.x - n.x), -(P.z - n.z))) * (1 - Math.exp(-5 * dt)); if (d < 3.2) { say(n.say(), 0.4); if (n.act) near = { t: '상점', go: openShop }; } } }
   }
-  if (boss) for (const c of W.cannons) { c.cool = Math.max(0, c.cool - dt); c.l.visible = c.cool <= 0; c.c.barrel.rotation.x = 0.55; c.c.group.rotation.y = Math.atan2(-(boss.x - c.x), -(boss.z - c.z)); if (c.cool <= 0 && boss.down <= 0 && Math.hypot(P.x - c.x, P.z - c.z) < 2.6) near = { t: '발사!', go: () => fireAtBoss(c) }; }
+  if (boss && W.cannons) for (const c of W.cannons) { c.cool = Math.max(0, c.cool - dt); c.l.visible = c.cool <= 0; c.c.barrel.rotation.x = 0.55; c.c.group.rotation.y = Math.atan2(-(boss.x - c.x), -(boss.z - c.z)); if (c.cool <= 0 && boss.down <= 0 && Math.hypot(P.x - c.x, P.z - c.z) < 2.6) near = { t: '발사!', go: () => fireAtBoss(c) }; }
   $('atkT').textContent = near ? near.t : '공격'; $('bAtk').classList.toggle('hot', !!near);
   $('use').classList.toggle('on', !!near && !TOUCH); if (near) $('use').textContent = `J 또는 클릭: ${near.t}`;
   if (run) { if (!run.on && Math.hypot(P.vx, P.vz) > 1) run.on = true; if (run.on) run.t += dt; const r = RANKS.find(q => run.t <= q.time); $('time').textContent = run.t.toFixed(1); $('rank').textContent = `${r.rank} · ${PETS[r.pet].name}`; if (P.ground === W.finish && P.z < W.finish.z + 3.6) finishTutorial(r); }
@@ -366,8 +380,13 @@ function finishTutorial(r) {
   const t = run.t; run = null; mode = 'cut'; Sound.play('win'); const d = PETS[r.pet], isNew = !SV.pets.includes(r.pet); if (isNew) SV.pets.push(r.pet); if (SV.best === null || t < SV.best) SV.best = t;
   W.cages[r.pet].group.visible = false; setPet(r.pet); pet.x = P.x + 1.6; pet.z = P.z - 0.8; pet.y = P.y; P.hp = maxHp(); save(); hud();
   for (let i = 0; i < 4; i++) setTimeout(() => puff(P.x + rnd(-3, 3), P.y + 3, P.z + rnd(-3, 3), 24, ['#ff5a6e', '#ffd23c', '#5fe06a', '#4fc3ff', '#fff'], 7, 0.15, 1.3, 6), i * 250);
-  $('gRank').textContent = r.rank; $('gTime').textContent = `${t.toFixed(1)}초`; $('gName').textContent = `${d.name}${(d.name.charCodeAt(d.name.length - 1) - 44032) % 28 ? '이' : '가'} 친구가 되었어요!`; $('gGood').textContent = d.good; $('gBad').textContent = d.bad; $('gSkill').textContent = `${d.skill}: ${d.info}`;
-  P.face = Math.PI; cutscene = { t: 0, f: (k, dt) => { const q = 0.35 + Math.sin(k * 0.4) * 0.25; camera.position.set(P.x + Math.sin(q) * 7, P.y + 2.4, P.z + Math.cos(q) * 7); camera.lookAt(P.x + 0.7, P.y - 1.1, P.z); updPet(dt); pet.face = Math.PI; } }; setTimeout(() => open('get'), 1100);
+  P.face = Math.PI; cutscene = { t: 0, f: (k, dt) => { const q = 0.35 + Math.sin(k * 0.4) * 0.25; camera.position.set(P.x + Math.sin(q) * 7, P.y + 2.4, P.z + Math.cos(q) * 7); camera.lookAt(P.x + 0.7, P.y - 1.1, P.z); updPet(dt); pet.face = Math.PI; } }; setTimeout(() => showGet(r.rank, `${t.toFixed(1)}초`, d, '다시 도전하기', () => fade('#fff', () => { cutscene = null; enter('tutorial'); })), 1100);
+}
+let getAgain = () => {};
+function showGet(rank, sub, d, again, fn) { // 새 친구 소개 창
+  $('gRank').textContent = rank; $('gTime').textContent = sub; $('gRetry').textContent = again; getAgain = fn;
+  $('gName').textContent = `${d.name}${(d.name.charCodeAt(d.name.length - 1) - 44032) % 28 ? '이' : '가'} 친구가 되었어요!`; $('gGood').textContent = d.good; $('gBad').textContent = d.bad; $('gSkill').textContent = `${d.skill}: ${d.info}`;
+  open('get');
 }
 function gotFeather() {
   mode = 'cut'; const id = W.id; W.g.remove(W.feather); W.feather = null; const first = !SV.feathers[id]; SV.feathers[id] = true; SV.coins += first ? 20 : 5; save(); hud(); Sound.play('win'); P.vx = P.vz = 0; P.face = Math.PI;
@@ -427,9 +446,12 @@ function startBoss() {
   const e = makeEagle(); W.g.add(e.group); boss = { e, x: 0, y: 26, z: -30, r: 2.6, hp: BOSS.hp, down: 0, st: 'intro', t: 0, a: Math.PI, n: 0, face: Math.PI, hurt: 0, next: 0, pitch: 0 }; goal('대포로 독수리를 떨어뜨린 다음 공격하세요!'); big('강철독수리', '최종 결전!', 3); Sound.play('screech');
 }
 function fireAtBoss(c) { c.cool = 13; Sound.play('boom'); shake = 0.35; const m = new THREE.Mesh(ballGeo, ballMat); m.scale.setScalar(1.6); m.position.set(c.x, 1.9, c.z); W.g.add(m); shots.push({ m, home: true, t: 0 }); puff(c.x, 2, c.z, 18, ['#fff', '#ffd23c'], 6, 0.28, 0.6, -1); }
-function hitBoss(n, by) { if (!boss || boss.hp <= 0 || boss.down <= 0) return; boss.hp -= n; boss.hurt = 1; Sound.play('clang'); puff(boss.x + rnd(-1, 1), boss.y + 1, boss.z + rnd(-1, 1), 8, ['#fff', '#ffd23c', '#b9c7d5'], 7, 0.13, 0.4); if (boss.hp <= 0) winBoss(); }
+function hitBoss(n, by) { if (!boss || boss.hp <= 0 || boss.down <= 0) return; boss.hp -= n; boss.hurt = 1; Sound.play('clang'); puff(boss.x + rnd(-1, 1), boss.y + 1, boss.z + rnd(-1, 1), 8, ['#fff', '#ffd23c', '#b9c7d5'], 7, 0.13, 0.4); if (boss.hp <= 0) boss.kind === 'sea' ? winSea() : winBoss(); }
 function dropFeather(x, z, T) { const m = new THREE.Group(), q = build([part(G.box(0.16, 2.1, 0.5), '#b9c7d5'), part(G.cone(0.32, 0.8, 4), '#eef4fa', 0, -1.3, 0, Math.PI)], matSteel); m.add(q); W.g.add(m); const r = warnDisc(1.35); r.position.set(x, 0.07, z); strikes.push({ m, r, x, z, t: 0, T, sx: boss.x, sy: boss.y, sz: boss.z }); }
 function bossTo(st) { boss.st = st; boss.t = 0; }
+function updStrikes(dt) {
+  for (let i = strikes.length - 1; i >= 0; i--) { const s = strikes[i]; s.t += dt; const u = clamp(s.t / s.T, 0, 1), k = u * u; s.m.position.set(lerp(s.sx, s.x, u), lerp(s.sy, (s.y || 0) + 0.9, k) + (s.water ? Math.sin(u * Math.PI) * 5 : 0), lerp(s.sz, s.z, u)); s.m.rotation.z = (1 - u) * 1.2; s.r.fill.scale.setScalar(Math.max(0.05, u)); if (u >= 1 && !s.hit) { s.hit = true; Sound.play(s.water ? 'splash' : 'clang'); W.g.remove(s.r); puff(s.x, (s.y || 0) + 0.3, s.z, s.water ? 20 : 7, s.water ? ['#8fe3f7', '#fff'] : ['#b9c7d5', '#fff'], s.water ? 7 : 5); if (s.water) s.m.visible = false; if (Math.hypot(P.x - s.x, P.z - s.z) < 1.6 && Math.abs(P.y - (s.y || 0)) < 1.8) hurt(1, s.x, s.z); } if (s.t > s.T + 0.9) { W.g.remove(s.m); strikes.splice(i, 1); } }
+}
 function updBoss(dt) {
   const b = boss, e = b.e, hard = b.hp < BOSS.hp / 2; b.t += dt; b.hurt = Math.max(0, b.hurt - dt * 5); barOn('강철독수리', b.hp / BOSS.hp); W.wind = null; let flap = 0.9, fold = 0, spd = 6, face = null, pitch = 0; const R = 14.5;
   if (b.st === 'intro') { const u = clamp(b.t / 2.4, 0, 1); b.x = 0; b.y = lerp(26, 7.5, u); b.z = lerp(-34, -R, u); face = Math.PI; if (b.t > 2.6) { bossTo('fly'); b.a = Math.PI; } }
@@ -443,7 +465,7 @@ function updBoss(dt) {
   else if (b.st === 'down') { b.down -= dt; flap = 0.12; spd = 9; fold = b.nose ? 0.5 : 0.85; pitch = b.nose ? -0.6 : 0.05; b.y = b.nose ? 1.5 : 1.15; if (Math.random() < dt * 9) puff(b.x + rnd(-1, 1), b.y + 2.4, b.z + rnd(-1, 1), 1, '#ffe14a', 1.5, 0.13, 0.5, 0); if (b.down <= 0) { b.down = 0; b.a = Math.atan2(b.x, b.z); Sound.play('screech'); ring(b.x, 0, b.z, 6, '#cfe8ff', 0.4); const d = Math.hypot(P.x - b.x, P.z - b.z) || 1; if (d < 5) { P.vx += (P.x - b.x) / d * 13; P.vz += (P.z - b.z) / d * 13; P.vy = 6; P.knock = 0.3; } bossTo('fly'); } }
   if (face !== null) b.face += angDiff(b.face, face) * (1 - Math.exp(-6 * dt)); b.pitch = damp(b.pitch, pitch, 9, dt);
   e.group.position.set(b.x, b.y, b.z); e.group.rotation.set(b.pitch, b.face, b.hurt * 0.12); e.group.scale.setScalar(1.25 * (1 + Math.sin(b.hurt * Math.PI) * 0.06)); poseEagle(e, W.t, flap, fold, spd);
-  for (let i = strikes.length - 1; i >= 0; i--) { const s = strikes[i]; s.t += dt; const u = clamp(s.t / s.T, 0, 1), k = u * u; s.m.position.set(lerp(s.sx, s.x, u), lerp(s.sy, 0.9, k), lerp(s.sz, s.z, u)); s.m.rotation.z = (1 - u) * 1.2; s.r.fill.scale.setScalar(Math.max(0.05, u)); if (u >= 1 && !s.hit) { s.hit = true; Sound.play('clang'); W.g.remove(s.r); puff(s.x, 0.3, s.z, 7, ['#b9c7d5', '#fff'], 5); if (Math.hypot(P.x - s.x, P.z - s.z) < 1.6 && P.y < 1.8) hurt(1, s.x, s.z); } if (s.t > s.T + 0.9) { W.g.remove(s.m); strikes.splice(i, 1); } }
+  updStrikes(dt);
   for (let i = shots.length - 1; i >= 0; i--) { const s = shots[i]; s.t += dt; const d = V3(b.x, b.y, b.z).sub(s.m.position), l = d.length(); if (l < 1.8) { W.g.remove(s.m); shots.splice(i, 1); puff(b.x, b.y, b.z, 40, ['#ffb03a', '#ff5a1c', '#fff'], 11, 0.32); Sound.play('boom'); shake = 0.6; if (b.down <= 0 && b.st !== 'fallen') { if (b.disc) { W.g.remove(b.disc); b.disc = null; } b.hp = Math.max(1, b.hp - 5); b.hurt = 1; b.vy = 3; bossTo('fallen'); big('명중!', '', 1); } } else s.m.position.addScaledVector(d, Math.min(1, 34 * dt / l)); }
 }
 function winBoss() {
@@ -462,7 +484,7 @@ function open(id) { if (panel) $(panel).classList.remove('on'); panel = id; $(id
 function close() { if (panel) $(panel).classList.remove('on'); panel = null; document.activeElement?.blur(); }
 const STAT = d => `<b class="g">${d.good}</b><b class="b">${d.bad}</b>`;
 function drawMenu() {
-  $('pets').innerHTML = Object.keys(PETS).filter(k => k !== 'eagle' || SV.eagle).map(k => { const h = SV.pets.includes(k), d = PETS[k]; return `<button data-pet="${k}" ${h ? '' : 'disabled'} class="${SV.pet === k ? 'sel' : ''}"><i>${d.rank}</i><span>${h ? d.name : '???'}</span>${h ? STAT(d) + `<em>${d.skill}: ${d.info}</em>` : `<em>첫 점프맵에서 ${d.rank} 등급을 받으면 만나요</em>`}</button>`; }).join('');
+  $('pets').innerHTML = Object.keys(PETS).filter(k => k !== 'eagle' || SV.eagle).map(k => { const h = SV.pets.includes(k), d = PETS[k]; return `<button data-pet="${k}" ${h ? '' : 'disabled'} class="${SV.pet === k ? 'sel' : ''}"><i>${d.rank}</i><span>${h ? d.name : '???'}</span>${h ? STAT(d) + `<em>${d.skill}: ${d.info}</em>` : isSea(k) ? `<em>${k === 'dragon' ? '깊은 바다에서 아주 드물게 만나요' : '깊은 바다에서 랜덤으로 만나요'}</em>` : `<em>첫 점프맵에서 ${d.rank} 등급을 받으면 만나요</em>`}</button>`; }).join('');
   $('mSound').textContent = SV.sound ? '소리 끄기' : '소리 켜기'; $('mVillage').disabled = !SV.started || W.id === 'village' || W.id === 'sea'; $('mReset').textContent = '처음부터 다시'; $('mBest').textContent = SV.best ? `첫 점프맵 최고 기록 ${SV.best.toFixed(1)}초 · 버전 ${VERSION}` : `버전 ${VERSION}`;
 }
 function toggleMenu() { if (panel === 'menu') { close(); mode = prevMode; return; } if (panel === 'shop') return closeShop(); if (panel || busy || (mode !== 'play' && mode !== 'cannon')) return; prevMode = mode; mode = 'menu'; drawMenu(); open('menu'); }
@@ -475,7 +497,7 @@ $('mReset').onclick = e => { if (e.target.textContent !== '정말 다 지울까�
 function drawShop() { $('shopC').textContent = SV.coins; $('items').innerHTML = SHOP.map(s => { const l = SV.up[s.id], c = s.cost[l]; return `<button data-buy="${s.id}" ${c === undefined || SV.coins < c ? 'disabled' : ''}><span>${s.name}</span><em>${s.desc} · ${l}/${s.cost.length}단계</em><strong>${c === undefined ? '최고!' : `동전 ${c}`}</strong></button>`; }).join(''); }
 function openShop() { mode = 'menu'; drawShop(); open('shop'); } function closeShop() { close(); mode = 'play'; } $('sClose').onclick = closeShop;
 $('items').onclick = e => { const b = e.target.closest('[data-buy]'); if (!b || b.disabled) return; const s = SHOP.find(q => q.id === b.dataset.buy), c = s.cost[SV.up[s.id]]; if (c === undefined || SV.coins < c) return; SV.coins -= c; SV.up[s.id]++; P.hp = maxHp(); save(); hud(); Sound.play('win'); drawShop(); };
-$('gGo').onclick = () => { close(); fade('#fff', () => { cutscene = null; enter('village'); say(TOUCH ? '타기 버튼을 누르면 팻의 등에 탈 수 있어요!' : 'R 키를 누르면 팻의 등에 탈 수 있어요!', 6); }); }; $('gRetry').onclick = () => { close(); fade('#fff', () => { cutscene = null; enter('tutorial'); }); };
+$('gGo').onclick = () => { close(); fade('#fff', () => { cutscene = null; enter('village'); say(TOUCH ? '타기 버튼을 누르면 팻의 등에 탈 수 있어요!' : 'R 키를 누르면 팻의 등에 탈 수 있어요!', 6); }); }; $('gRetry').onclick = () => { close(); getAgain(); };
 $('eGo').onclick = () => { close(); fade('#fff', () => { cutscene = null; setPet('eagle'); enter('village'); say('R 키 또는 타기 버튼으로 강철독수리를 타 보세요!', 6); }); };
 function beginIntro() { cutscene = null; startSea(false); hud(); goal(''); big('해적선이다!', '포를 쏴서 모두 물리치세요', 3); }
 $('tNew').onclick = () => { Sound.start(); close(); $('title').classList.remove('on'); if (SV.started) fade('#fff', () => { if (SV.pet) setPet(SV.pet); enter('village'); big('바람 마을', '', 1.8); }); else fade('#fff', beginIntro); };
@@ -488,7 +510,7 @@ function step(dt) {
   if (mode !== 'menu') {
     updWorld(dt);
     if (W.id === 'sea') updSea(dt);
-    if (mode === 'play') { updPlayer(dt); if (mode === 'play') { updEnemies(dt); if (boss && mode === 'play') updBoss(dt); updPet(dt); } }
+    if (mode === 'play') { updPlayer(dt); if (mode === 'play') { updEnemies(dt); if (boss && mode === 'play') boss.kind === 'sea' ? updSeaBoss(dt) : updBoss(dt); if (mode === 'play' && W.sea) { updOcean(dt); if (!boss) updStrikes(dt); } updPet(dt); } }
     if (mode === 'cut' && cutscene) { cutscene.t += dt; cutscene.f(cutscene.t, dt); }
     drawPlayer(dt); updPuffs(dt); updRings(dt); if (mode === 'play' || mode === 'dead') updCam(dt);
   }

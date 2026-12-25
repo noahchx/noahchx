@@ -107,14 +107,14 @@ const BUILD = {
     P2.push(part(G.cyl(R - 1.5, R - 1.2, 0.6, 72), (x, y, z, i) => y > 0 ? '#74c152' : '#58a03e', 0, -0.3, 0), part(G.cyl(R - 0.6, R + 7, 3.2, 72), '#f0dca3', 0, -1.75, 0));
     const path = (x, z, r) => P2.push(part(G.cyl(r, r, 0.05, 14), ['#dcbf8a', '#d5b67f', '#e2c794'][Math.floor(sr(3))], x, 0.012 + sr(0.012), z, 0, sr(3)));
     P2.push(part(G.cyl(6.4, 6.4, 0.08, 40), '#cbb59a', 0, 0.02, 0)); for (let i = 0; i < 46; i++) { const a = i * 2.4, r = Math.sqrt(i) * 0.9; P2.push(part(G.cyl(0.44, 0.44, 0.06, 7), ['#b9a78f', '#d8c6ab', '#c4b297'][i % 3], Math.sin(a) * r, 0.05, Math.cos(a) * r)); }
-    const A = [-56, -28, 0, 28, 56].map(d => d * Math.PI / 180); A.forEach(a => { for (let r = 7; r < 25; r += 1.1) path(Math.sin(a) * r + sr(-0.3, 0.3), -Math.cos(a) * r, sr(0.95, 1.3)); }); for (let r = 7; r < 20; r += 1.1) path(sr(-0.3, 0.3), r, 1.2);
+    const A = [-56, -28, 0, 28, 56].map(d => d * Math.PI / 180); A.forEach(a => { for (let r = 7; r < 25; r += 1.1) path(Math.sin(a) * r + sr(-0.3, 0.3), -Math.cos(a) * r, sr(0.95, 1.3)); }); for (let r = 7; r < 26; r += 1.1) path(sr(-0.3, 0.3), r, 1.2);
     // 분수
     P2.push(part(G.tor(1.75, 0.28, TAU, 28), '#e5ddcf', 0, 0.42, 0, Math.PI / 2), part(G.cyl(1.7, 1.9, 0.4, 28), '#cfc5b4', 0, 0.2, 0), part(G.cyl(1.55, 1.55, 0.05, 24), '#5cc4ec', 0, 0.45, 0), part(G.cyl(0.2, 0.32, 1.6, 10), '#e5ddcf', 0, 1, 0), part(G.cyl(0.8, 0.3, 0.3, 16), '#e5ddcf', 0, 1.7, 0));
     block(0, 0.7, 0, 3.4, 0.8, 3.4, { wall: false });
     // 집
     [[-14, 4, 1.25, '#fff0d2', '#d9523c'], [14, 4, -1.25, '#e7f0f5', '#3d78b8'], [-10, 16, 2.6, '#ffe3c4', '#e39a2e'], [11, 16, -2.6, '#f3e6f3', '#7d58a8'], [-23, -1, 1.5, '#eaf3dc', '#4b9a5b'], [23, 0, -1.5, '#fff0d2', '#c94f6d']].forEach(([x, z, ry, w, r], i) => { Deco.house(P2, x, 0, z, ry + Math.PI, w, r, 1.08); const side = Math.abs(Math.sin(ry)) > 0.8; block(x, 5.2, z, side ? 4 : 4.6, 5.2, side ? 4.6 : 4.3); });
     // 나무, 꽃, 울타리
-    for (let i = 0; i < 26; i++) { const a = sr(TAU), r = sr(20, 29.5), x = Math.sin(a) * r, z = Math.cos(a) * r; if (z < -4 && A.some(b => Math.hypot(x - Math.sin(b) * r, z + Math.cos(b) * r) < 4.2) || [[-23, -1], [23, 0], [-10, 16], [11, 16]].some(h => Math.hypot(x - h[0], z - h[1]) < 5)) continue; Deco.tree(P2, x, 0, z, sr(0.95, 1.5)); block(x, 3, z, 0.6, 3, 0.6, { wall: false }); }
+    for (let i = 0; i < 26; i++) { const a = sr(TAU), r = sr(20, 29.5), x = Math.sin(a) * r, z = Math.cos(a) * r; if ((Math.abs(x) < 5 && z > 16) || z < -4 && A.some(b => Math.hypot(x - Math.sin(b) * r, z + Math.cos(b) * r) < 4.2) || [[-23, -1], [23, 0], [-10, 16], [11, 16]].some(h => Math.hypot(x - h[0], z - h[1]) < 5)) continue; Deco.tree(P2, x, 0, z, sr(0.95, 1.5)); block(x, 3, z, 0.6, 3, 0.6, { wall: false }); }
     for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + 0.3; Deco.palm(P2, Math.sin(a) * 32.3, -0.2, Math.cos(a) * 32.3, sr(1, 1.4)); }
     for (let i = 0; i < 90; i++) { const a = sr(TAU), r = sr(7.5, 30), x = Math.sin(a) * r, z = Math.cos(a) * r; if (i % 2) Deco.tuft(P2, x, 0, z); else Deco.flower(P2, x, 0, z, ['#ff7d92', '#ffffff', '#ffb43c', '#b98cff'][i % 4 + (i % 8 > 3 ? 1 : 0)] || '#ffffff'); }
     Deco.fence(P2, -14, 0, 9.5, 0.15, 5); Deco.fence(P2, 14, 0, 9.5, -0.15, 5); Deco.fence(P2, -17.5, 0, -3, 1.4, 4); Deco.fence(P2, 17.5, 0, -3, -1.4, 4);
@@ -122,7 +122,7 @@ const BUILD = {
     // 상점 가판대
     const sx = 6.8, sz = 5.2; P2.push(part(G.rbox(3, 1, 1.1, 0.08), '#a56b3a', sx, 0.5, sz), part(G.box(3.2, 0.12, 1.3), '#d69c5e', sx, 1.04, sz), ...[-1.4, 1.4].map(a => part(G.cyl(0.07, 0.07, 2.7, 6), '#7d4d2a', sx + a, 1.35, sz + 0.5)), ...[0, 1, 2, 3, 4, 5].map(i => part(G.box(0.56, 0.08, 1.9), i % 2 ? '#fff6e2' : '#e2432f', sx - 1.4 + i * 0.56, 2.65, sz - 0.05, 0.25)), part(G.sph(0.18, 8), '#e2432f', sx - 0.9, 1.25, sz), part(G.sph(0.18, 8), '#ffb43c', sx - 0.5, 1.25, sz + 0.1), part(G.rbox(0.4, 0.3, 0.4, 0.05), '#3d78b8', sx + 0.8, 1.25, sz));
     block(sx, 1.1, sz, 3, 1.1, 1.1, { wall: false });
-    liquid({ a: '#1277b8', b: '#4fcbd6', foam: '#ffffff', amp: 0.16 }, -1.05);
+    liquid({ a: '#1277b8', b: '#4fcbd6', foam: '#ffffff', amp: 0.16 }, -1.05); W.water = -0.95;
     clouds(14, 24, 48, 80, 200, '#ffffff', 1.8); mountains(7, 190, 46, ['#7fb2c9', '#73a6c0', '#f3fbff'], -8, 0);
     // 마을 사람들
     const npc = (x, z, ry, col, hat, say, act) => { const h = makeHero(); h.sword.visible = false; h.group.position.set(x, 0, z); h.group.rotation.y = ry; h.group.scale.setScalar(1.02);
@@ -139,6 +139,7 @@ const BUILD = {
     addPortal(...at(2), 'ice', '#a8e6ff', '얼음 봉우리', !f.forest ? '숲을 먼저 깨요' : f.ice ? '깃털 획득!' : '강철 깃털 2', !f.forest);
     addPortal(...at(3), 'lava', '#ff7a35', '불타는 화산', !f.ice ? '얼음을 먼저 깨요' : f.lava ? '깃털 획득!' : '강철 깃털 3', !f.ice);
     addPortal(...at(4), 'boss', '#d9a6ff', '강철 둥지', n < 3 ? `깃털 ${n}/3` : SV.eagle ? '다시 도전!' : '강철독수리!', n < 3);
+    addPortal(0, 0, 27, Math.PI, 'ocean', '#2fd0e0', '깊은 바다', !has ? '팻이 있어야 해요' : '거대 해수 출몰!', !has);
     const next = !has ? 0 : !f.forest ? 1 : !f.ice ? 2 : !f.lava ? 3 : 4, [nx, , nz] = at(next), ar = build([part(G.cone(0.6, 1.1, 4), '#ffd23c', 0, 0, 0, Math.PI), part(G.box(0.4, 0.8, 0.4), '#ffd23c', 0, 0.9, 0)], matGlow, false);
     W.g.add(ar); W.ups.push(() => { ar.position.set(nx, 8.2 + Math.sin(W.t * 4) * 0.35, nz); ar.rotation.y = W.t * 2; });
     W.spawn.set(0, 0.1, 5); W.next = { x: nx, z: nz };

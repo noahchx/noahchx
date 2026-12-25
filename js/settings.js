@@ -27,6 +27,17 @@ const PETS = {
             good: '빠르고 3단 점프를 해요', bad: '공격력과 하트가 적어요', info: '회오리를 타고 하늘 높이 솟아올라요' },
   eagle:  { name: '강철독수리', rank: '★', hearts: 3, attack: 2.0, speed: 1.15, jump: 1.05, jumps: 1, bite: 6, biteDelay: 1.2, skill: '타고 날기', cool: 1,
             good: '하늘을 날 수 있어요', bad: '단점이 없어요!', info: '등에 타요. 점프를 누르고 있으면 올라가요' },
+  // 깊은 바다에서 랜덤으로 만나는 거대 해수들. 타면 물 위를 달려요!
+  snake:  { name: '파도뱀',   rank: '해', ride: [1.9, 1.5],  hearts: 0,  attack: 1.0,  speed: 1.1,  jump: 1.0,  jumps: 0, bite: 2, biteDelay: 1.4, skill: '파도 타기',   cool: 7,
+            good: '타면 가장 빨라요', bad: '공격력은 평범해요', info: '파도를 타고 멀리 돌진해요' },
+  angler: { name: '등불아귀', rank: '해', ride: [1.45, 1.2], hearts: 0,  attack: 1.45, speed: 0.95, jump: 0.95, jumps: 0, bite: 4, biteDelay: 2.0, skill: '번쩍 등불',   cool: 10,
+            good: '큰 입으로 세게 물어요', bad: '조금 느리고 점프가 낮아요', info: '등불을 번쩍여 적을 오래 기절시켜요' },
+  shark:  { name: '톱날상어', rank: '해', ride: [1.6, 1.35], hearts: -1, attack: 1.6,  speed: 1.05, jump: 1.0,  jumps: 0, bite: 3, biteDelay: 1.3, skill: '톱날 돌진',   cool: 7,
+            good: '공격력이 아주 세요', bad: '하트가 1개 적어요', info: '톱날로 적을 가르며 돌진해요' },
+  turtle: { name: '섬거북',   rank: '해', ride: [1.35, 1.1], hearts: 4,  attack: 1.0,  speed: 0.95, jump: 0.95, jumps: 0, bite: 2, biteDelay: 2.0, skill: '등딱지 방패', cool: 12,
+            good: '하트가 4개나 많아요', bad: '느리고 점프가 낮아요', info: '6초 동안 다치지 않아요' },
+  dragon: { name: '황금해룡', rank: '★', ride: [2.0, 1.5],  hearts: 2,  attack: 1.8,  speed: 1.1,  jump: 1.05, jumps: 1, bite: 5, biteDelay: 1.3, skill: '해룡의 숨결', cool: 8,
+            good: '무엇이든 잘해요', bad: '아주아주 드물게 나와요', info: '앞으로 강한 물줄기를 뿜어요' },
 };
 
 // 첫 점프맵 기록(초). 이 시간 안에 도착하면 그 등급을 받아요. 떨어지면 +4초!
