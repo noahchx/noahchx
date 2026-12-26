@@ -4,7 +4,7 @@ const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in windo
 document.body.classList.toggle('touch', TOUCH);
 
 // ---------- 저장 ----------
-const KEY = 'steel-eagle-v1', VERSION = 5;
+const KEY = 'steel-eagle-v1', VERSION = 6;
 const fresh = () => ({ pets: [], pet: null, coins: 0, up: { heart: 0, sword: 0, boots: 0 }, feathers: {}, eagle: false, best: null, started: false, sound: true });
 let SV = fresh();
 try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) SV = { ...fresh(), ...d, up: { ...fresh().up, ...d.up } }; } catch (e) {}
@@ -196,9 +196,10 @@ function updCam(dt, snap) {
   cam.dist = snap ? want : damp(cam.dist, want, 3, dt);
   if (keys.KeyZ) cam.yaw += dt * 2.2; if (keys.KeyC) cam.yaw -= dt * 2.2;
   if (now - lastDrag > 1.6 && !snap && (inp.x || inp.y)) cam.pitch = damp(cam.pitch, cam.base, 1.6, dt); // 위아래 시점도 원래대로
+  const seaRide = P.mount && !!pet?.m?.sea;
   if (now - lastDrag > 1.6 && !snap) { // 한동안 안 돌리면 알아서 뒤로 와요
     if (boss && boss.hp > 0) { const a = Math.atan2(-(boss.x - P.x), -(boss.z - P.z)); if (Math.hypot(boss.x - P.x, boss.z - P.z) > 3) cam.yaw += angDiff(cam.yaw, a) * (1 - Math.exp(-1.6 * dt)); }
-    else if (P.run > 0.3) { const course = W.id !== 'village' && !P.ride, a = course ? 0 : P.face; const d = angDiff(cam.yaw, a); if (course || inp.y > -0.2) cam.yaw += d * (1 - Math.exp(-(course ? 1.1 : 0.9) * dt)); }
+    else if (P.run > 0.3 || seaRide) { const course = W.id !== 'village' && !P.ride, a = seaRide ? P.face + Math.PI : course ? 0 : P.face; const d = angDiff(cam.yaw, a); if (seaRide || course || inp.y > -0.2) cam.yaw += d * (1 - Math.exp(-(seaRide ? 2.5 : course ? 1.1 : 0.9) * dt)); } // 해왕류를 타면 등 뒤에서 따라가요
   }
   const k = snap ? 1 : 1 - Math.exp(-14 * dt); cam.tx = lerp(cam.tx, P.x, k); cam.tz = lerp(cam.tz, P.z, k); cam.ty = lerp(cam.ty, P.y + 1.5 + (P.mount ? P.seat * 0.6 : 0), snap ? 1 : 1 - Math.exp(-(P.ground ? 7 : 5) * dt)); if (P.y + 1.5 < cam.ty - 3) cam.ty = P.y + 4.5;
   const cp = Math.cos(cam.pitch), dx = Math.sin(cam.yaw) * cp, dy = Math.sin(cam.pitch), dz = Math.cos(cam.yaw) * cp; let D = cam.dist;
